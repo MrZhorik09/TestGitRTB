@@ -1,0 +1,6 @@
+{
+"id": "ABC-123",
+"imp": [ { "id": "1" } ],
+"device": { "ip": "1.2.3.4", "ua":
+"Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X)" }
+}
