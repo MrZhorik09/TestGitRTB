@@ -1,4 +1,4 @@
-module rtbbridge
+module gitlab.com/advertisingteam/AdvertisingTeam-project.git/master
 
 go 1.23.9
 

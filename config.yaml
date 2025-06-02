@@ -1,6 +1,24 @@
-{
-"id": "ABC-123",
-"imp": [ { "id": "1" } ],
-"device": { "ip": "1.2.3.4", "ua":
-"Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X)" }
-}
+# config.yaml
+server:
+  port: 8080
+
+geoip_db: "./GeoLite2-Country.mmdb"
+
+dsp:
+  - name: dsp1
+    endpoint: "http://localhost:9001/bid"
+    filters:
+      countries: ["US", "CA"]
+      device_types: ["mobile", "desktop"]
+
+  - name: dsp2
+    endpoint: "http://localhost:9002/bid"
+    filters:
+      countries: ["US", "GB", "AU"]
+      device_types: ["mobile"]
+
+  - name: dsp3
+    endpoint: "http://localhost:9003/bid"
+    filters:
+      countries: ["RU"]
+      device_types: ["desktop"]

@@ -1,0 +1,6 @@
+[user]
+    name = Artem
+    email = boss.motyakin@mail.ru
+
+[url "ssh://git@gitlab.com/"]
+    insteadOf = https://gitlab.com/
