@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	cfg "github.com/yourusername/rtb-exchange/internal/config"
-	"github.com/yourusername/rtb-exchange/internal/openrtb"
+	cfg "gitlab.com/advertisingteam/AdvertisingTeam-project/rtb_exchange/internal/config"
+	"gitlab.com/advertisingteam/AdvertisingTeam-project/rtb_exchange/internal/openrtb"
 )
 
 // DSPResult объединяет DSPConfig (из config) и ответ BidResponse/ошибку.

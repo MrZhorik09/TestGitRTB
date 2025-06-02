@@ -1,7 +1,7 @@
 package auction
 
 import (
-	"github.com/yourusername/rtb-exchange/internal/openrtb"
+	"gitlab.com/advertisingteam/AdvertisingTeam-project/rtb_exchange/internal/openrtb"
 )
 
 // FindHighestBid перебирает результаты из DSP и выбирает победителя по самой высокой цене.

@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/yourusername/rtb-exchange/internal/auction"
-	"github.com/yourusername/rtb-exchange/internal/config"
-	"github.com/yourusername/rtb-exchange/internal/dsp"
-	"github.com/yourusername/rtb-exchange/internal/geoip"
-	"github.com/yourusername/rtb-exchange/internal/openrtb"
-	"github.com/yourusername/rtb-exchange/utils"
+	"gitlab.com/advertisingteam/AdvertisingTeam-project/rtb_exchange/internal/auction"
+	"gitlab.com/advertisingteam/AdvertisingTeam-project/rtb_exchange/internal/config"
+	"gitlab.com/advertisingteam/AdvertisingTeam-project/rtb_exchange/internal/dsp"
+	"gitlab.com/advertisingteam/AdvertisingTeam-project/rtb_exchange/internal/geoip"
+	"gitlab.com/advertisingteam/AdvertisingTeam-project/rtb_exchange/internal/openrtb"
+	"gitlab.com/advertisingteam/AdvertisingTeam-project/rtb_exchange/utils"
 )
 
 // Run поднимает HTTP-сервер на указанном в конфигурации порту и регистрирует хендлер /bid.
