@@ -1,8 +1,18 @@
-# config.yaml
 server:
   port: 8080
 
-geoip_db: "./GeoLite2-Country.mmdb"
+geoip_db: "./GeoLite2-Country.mmdb"          # база GeoIP для страны
+anonymous_ip_db: "./GeoIP2-Anonymous-IP.mmdb" # база MaxMind Anonymous-IP
+
+redis:
+  addr: "localhost:6379"
+  db: 0
+  password: ""
+
+antifraud:
+  ip_rate_per_minute: 120   # лимит запросов с одного IP в минуту
+  block_bot_ua: true        # блокировать пустые UA и *bot*
+  block_anonymous_ip: true  # резать Tor/VPN/Proxy из anonymous_ip_db
 
 dsp:
   - name: dsp1
@@ -14,7 +24,7 @@ dsp:
   - name: dsp2
     endpoint: "http://localhost:9002/bid"
     filters:
-      countries: ["US", "GB", "AU"]
+      countries: ["US", "GB"]
       device_types: ["mobile"]
 
   - name: dsp3
