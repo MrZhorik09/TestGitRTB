@@ -1,0 +1,39 @@
+version: "3.8"
+
+services:
+  redis:
+    image: "redis:6-alpine"
+    container_name: rtb-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  rtb-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rtb-exchange
+    restart: unless-stopped
+    # Пробрасываем внешний порт 8080 → порт 8080 внутри контейнера
+    ports:
+      - "8080:8080"
+    depends_on:
+      - redis
+    # Примонтируем локальные файлы конфигурации и MMDB "поверх" того, что скопировано в образ,
+    # чтобы при необходимости можно было править config.yaml без пересборки образа.
+    volumes:
+      - ./config.yaml:/root/config.yaml:ro
+      - ./GeoLite2-Country.mmdb:/root/GeoLite2-Country.mmdb:ro
+      - ./GeoIP2-Anonymous-IP.mmdb:/root/GeoIP2-Anonymous-IP.mmdb:ro
+    environment:
+      # Указываем переменные окружения для подключения к Redis
+      # (они уже прописаны в config.yaml, но на всякий случай можно передать сюда).
+      - REDIS_ADDR=redis:6379
+      - REDIS_DB=0
+      - REDIS_PASSWORD=
+
+volumes:
+  redis_data:
+    driver: local
