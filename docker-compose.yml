@@ -1,39 +1,45 @@
-version: "3.8"
-
 services:
-  redis:
-    image: "redis:6-alpine"
-    container_name: rtb-redis
-    restart: unless-stopped
-    ports:
-      - "6379:6379"
+  exchange:
+    build: .
+    container_name: exchange
+    ports: ["8080:8080"]
+    depends_on: [redis, clickhouse]
     volumes:
-      - redis_data:/data
-
-  rtb-app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: rtb-exchange
-    restart: unless-stopped
-    # Пробрасываем внешний порт 8080 → порт 8080 внутри контейнера
-    ports:
-      - "8080:8080"
-    depends_on:
-      - redis
-    # Примонтируем локальные файлы конфигурации и MMDB "поверх" того, что скопировано в образ,
-    # чтобы при необходимости можно было править config.yaml без пересборки образа.
-    volumes:
-      - ./config.yaml:/root/config.yaml:ro
-      - ./GeoLite2-Country.mmdb:/root/GeoLite2-Country.mmdb:ro
-      - ./GeoIP2-Anonymous-IP.mmdb:/root/GeoIP2-Anonymous-IP.mmdb:ro
+      - ./config.yaml:/app/config.yaml:ro
     environment:
-      # Указываем переменные окружения для подключения к Redis
-      # (они уже прописаны в config.yaml, но на всякий случай можно передать сюда).
-      - REDIS_ADDR=redis:6379
-      - REDIS_DB=0
-      - REDIS_PASSWORD=
+      - CONFIG_PATH=/app/config.yaml
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    command: ["redis-server","--appendonly","yes"]
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    container_name: clickhouse
+    environment:
+      - CLICKHOUSE_DB=rtb
+      - CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1
+    ports: ["8123:8123", "9000:9000"]
+    volumes:
+      - ch_data:/var/lib/clickhouse
+
+  # (опционально) локальные фейковые DSP для интеграционного теста:
+  dspA:
+    image: golang:1.22
+    working_dir: /app
+    volumes: [".:/app"]
+    command: ["go","run","./internal/fakedsp","-port=:18081","-cur=USD","-mult=1.00"]
+  dspB:
+    image: golang:1.22
+    working_dir: /app
+    volumes: [".:/app"]
+    command: ["go","run","./internal/fakedsp","-port=:18082","-cur=USD","-mult=1.15"]
+  dspC:
+    image: golang:1.22
+    working_dir: /app
+    volumes: [".:/app"]
+    command: ["go","run","./internal/fakedsp","-port=:18083","-cur=RUB","-mult=110.0"]
 
 volumes:
-  redis_data:
-    driver: local
+  ch_data:

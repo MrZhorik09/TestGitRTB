@@ -1,14 +1,16 @@
 package server
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
+	"log"
 	"net"
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 
@@ -19,86 +21,42 @@ import (
 	"gitlab.com/advertisingteam/AdvertisingTeam-project/rtb_exchange/internal/geoip"
 	"gitlab.com/advertisingteam/AdvertisingTeam-project/rtb_exchange/internal/iprep"
 	"gitlab.com/advertisingteam/AdvertisingTeam-project/rtb_exchange/internal/openrtb"
-	"gitlab.com/advertisingteam/AdvertisingTeam-project/rtb_exchange/utils"
 )
 
-// ---------- helpers ----------
+// ---- tiny gif 1x1 ----
+var onePxGif = []byte{0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b}
 
-// clientIP извлекает IP из X-Forwarded-For или RemoteAddr.
 func clientIP(r *http.Request) string {
 	if xf := r.Header.Get("X-Forwarded-For"); xf != "" {
 		parts := strings.Split(xf, ",")
 		return strings.TrimSpace(parts[0])
 	}
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if host == "" {
+		return r.RemoteAddr
+	}
 	return host
 }
 
-// detectDeviceType возвращает desktop/mobile/unknown.
-func detectDeviceType(dev *openrtb.Device) string {
-	if dev == nil {
-		return "unknown"
-	}
-	switch dev.DeviceType {
-	case 2:
-		return "desktop"
-	case 1, 4, 5:
-		return "mobile"
-	case 3:
-		return "tv"
+func osFromUA(ua string) string {
+	l := strings.ToLower(ua)
+	switch {
+	case strings.Contains(l, "android"):
+		return "Android"
+	case strings.Contains(l, "iphone"), strings.Contains(l, "ipad"), strings.Contains(l, "ios"):
+		return "iOS"
+	case strings.Contains(l, "windows"):
+		return "Windows"
+	case strings.Contains(l, "mac os"), strings.Contains(l, "macintosh"):
+		return "macOS"
+	case strings.Contains(l, "linux"):
+		return "Linux"
 	default:
-		ua := strings.ToLower(dev.UA)
-		if strings.Contains(ua, "mobile") || strings.Contains(ua, "android") || strings.Contains(ua, "iphone") {
-			return "mobile"
-		}
-		return "desktop"
+		return "Other"
 	}
 }
-
-// filterDSPs отбрасывает DSP, не подходящие по стране/устройству.
-func filterDSPs(all []config.DSPConfig, country, dType string) []config.DSPConfig {
-	var res []config.DSPConfig
-	for _, d := range all {
-		okCountry := len(d.Filters.Countries) == 0
-		for _, c := range d.Filters.Countries {
-			if strings.EqualFold(c, country) {
-				okCountry = true
-				break
-			}
-		}
-		okType := len(d.Filters.DeviceTypes) == 0
-		for _, t := range d.Filters.DeviceTypes {
-			if strings.EqualFold(t, dType) {
-				okType = true
-				break
-			}
-		}
-		if okCountry && okType {
-			res = append(res, d)
-		}
-	}
-	return res
-}
-
-// ---------- трекинг-пиксель 1×1 ----------
-var onePxGif = []byte{
-	0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00,
-	0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0x21,
-	0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00,
-	0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44,
-	0x01, 0x00, 0x3b,
-}
-
-// ---------- Run ----------
 
 func Run(cfg *config.Config) error {
-	// GeoIP Country
-	geoSvc, err := geoip.NewGeoIPService(cfg.GeoIPDatabase)
-	if err != nil {
-		return fmt.Errorf("open geoip: %w", err)
-	}
-	defer geoSvc.Close()
-
 	// Redis
 	rdb := redis.NewClient(&redis.Options{
 		Addr:     cfg.Redis.Addr,
@@ -107,14 +65,21 @@ func Run(cfg *config.Config) error {
 	})
 	defer rdb.Close()
 
-	// IP-репутация
-	repSvc, err := iprep.New(cfg.AnonymousIPDatabase)
+	// GeoIP
+	geoSvc, err := geoip.NewGeoIPService(cfg.Data.GeoIPDB)
 	if err != nil {
-		return fmt.Errorf("open anonymous-ip db: %w", err)
+		return fmt.Errorf("geoip open: %w", err)
+	}
+	defer geoSvc.Close()
+
+	// Anonymous IP db
+	repSvc, err := iprep.New(cfg.Data.AnonymousIPDB)
+	if err != nil {
+		return fmt.Errorf("anonymous-ip open: %w", err)
 	}
 	defer repSvc.Close()
 
-	// Антифрод
+	// AF
 	af := antifraud.New(
 		rdb,
 		cfg.AntiFraud.IPRatePerMinute,
@@ -123,181 +88,311 @@ func Run(cfg *config.Config) error {
 		cfg.AntiFraud.BlockAnonymousIP,
 	)
 
-	// ---------- handlers ----------
+	allow := map[string]bool{}
+	for _, c := range cfg.Server.AllowCurrencies {
+		allow[strings.ToUpper(c)] = true
+	}
+	if !allow[strings.ToUpper(cfg.Server.BaseCurrency)] {
+		allow[strings.ToUpper(cfg.Server.BaseCurrency)] = true
+	}
 
-	// /bid — основной RTB-эндпоинт
+	// лог-функция с флагом
+	logOn := cfg.Server.LogBids
+	logf := func(format string, args ...any) {
+		if logOn {
+			log.Printf(format, args...)
+		}
+	}
+
+	// /bid
 	http.HandleFunc("/bid", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		ctx, cancel := context.WithTimeout(r.Context(), time.Duration(cfg.Server.RequestTimeoutMs)*time.Millisecond)
+		defer cancel()
 
-		ipStr := clientIP(r)
-		ok, reason := af.Allow(r.Context(), ipStr, r.UserAgent())
+		// QPS счётчик на 1с (async)
+		go func() {
+			rdb.Incr(context.Background(), "STAT:QPS")
+			rdb.Expire(context.Background(), "STAT:QPS", time.Second)
+		}()
+
+		ip := clientIP(r)
+		ua := r.UserAgent()
+		osName := osFromUA(ua)
+
+		ok, reason := af.Allow(ctx, ip, ua)
 		if !ok {
-			utils.Info("blocked %s (%s)", ipStr, reason)
+			logf("AF block ip=%s reason=%s", ip, reason)
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
+		var req openrtb.OpenRTBRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, "Bad Request", http.StatusBadRequest)
 			return
 		}
-		defer r.Body.Close()
+		_ = r.Body.Close()
 
-		var bidReq openrtb.OpenRTBRequest
-		if err := json.Unmarshal(body, &bidReq); err != nil {
-			http.Error(w, "Bad Request", http.StatusBadRequest)
-			return
-		}
-
+		// страна из Device.IP/IPv6, fallback — пусто (async GeoIP lookup)
 		country := ""
-		if ip := bidReq.Device; ip != nil {
-			if ip.IP != "" {
-				if c, _ := geoSvc.GetCountryISO(ip.IP); c != "" {
-					country = c
+		countryCh := make(chan string, 1)
+		go func() {
+			defer close(countryCh)
+			if req.Device != nil {
+				if v := req.Device.IP; v != "" {
+					if c, _ := geoSvc.GetCountryISO(v); c != "" {
+						countryCh <- c
+						return
+					}
+				} else if v := req.Device.IPv6; v != "" {
+					if c, _ := geoSvc.GetCountryISO(v); c != "" {
+						countryCh <- c
+						return
+					}
 				}
-			} else if ip.IPv6 != "" {
-				if c, _ := geoSvc.GetCountryISO(ip.IPv6); c != "" {
-					country = c
+			}
+			countryCh <- ""
+		}()
+
+		// фильтр по OS из глобального dsp_filters.os
+		if len(cfg.DSPFilters.OS) > 0 {
+			allowedOS := false
+			for _, o := range cfg.DSPFilters.OS {
+				if strings.EqualFold(o, osName) {
+					allowedOS = true
+					break
 				}
+			}
+			if !allowedOS {
+				logf("drop by OS filter os=%s", osName)
+				w.WriteHeader(http.StatusNoContent)
+				return
 			}
 		}
 
-		devType := detectDeviceType(bidReq.Device)
-		eligible := filterDSPs(cfg.DSPs, country, devType)
-		if len(eligible) == 0 {
+		// лог входящего запроса
+		var impIDs []string
+		for _, im := range req.Imp {
+			impIDs = append(impIDs, im.ID)
+		}
+		logf("bid.in ip=%s ua=%s country=%s req_id=%s imp=%v", ip, ua, country, req.ID, impIDs)
+
+		// вызовы DSP
+		raw, _ := json.Marshal(req)
+		results := dsp.SendBids(ctx, raw, cfg.DSP)
+		
+		// получаем country из goroutine
+		country = <-countryCh
+
+		// лог ответов DSP (async)
+		if logOn {
+			go func() {
+				for _, res := range results {
+					if res.Err != nil {
+						logf("dsp.err name=%s err=%v", res.DSP.Name, res.Err)
+						continue
+					}
+					var price float64
+					var bidid string
+					if len(res.BidResp.SeatBid) > 0 && len(res.BidResp.SeatBid[0].Bid) > 0 {
+						price = res.BidResp.SeatBid[0].Bid[0].Price
+						bidid = res.BidResp.BidID
+					}
+					logf("dsp.ok name=%s cur=%s price=%.4f bidid=%s", res.DSP.Name, res.BidResp.Cur, price, bidid)
+				}
+			}()
+		}
+
+		// используем первый imp как основной (частый кейс)
+		imp := openrtb.Impression{}
+		if len(req.Imp) > 0 {
+			imp = req.Imp[0]
+		}
+
+		// second-price + фильтры валют/bidfloor
+		winBid, winner := auction.FindWinnerSecondPrice(
+			convertDSP(results), imp, cfg.Server.BaseCurrency, cfg.Server.FXRates, allow,
+		)
+		if winner == "" || winBid.Price <= 0 {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 
-		// параллельно вызываем DSP
-		dspResults := dsp.SendBids(r.Context(), body, eligible)
-
-		// конвертация
-		var ortbRes []openrtb.DSPResult
-		for _, dr := range dspResults {
-			ortbRes = append(ortbRes, openrtb.DSPResult{
-				DSP: openrtb.DSPConfig{
-					Name:     dr.DSP.Name,
-					Endpoint: dr.DSP.Endpoint,
-					Filters: struct {
-						Countries   []string
-						DeviceTypes []string
-					}{dr.DSP.Filters.Countries, dr.DSP.Filters.DeviceTypes},
-				},
-				BidResp: dr.BidResp,
-				Err:     dr.Err,
-			})
-		}
-
-		winningBid, winner := auction.FindHighestBid(ortbRes)
-		if winningBid.Price == 0 {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-
-		// --- обёртка креатива + nurl ---
-		winningBid.AdM = wrapCreative(winningBid.AdM, winner, winningBid.ImpID)
-		if winningBid.NURL != "" {
-			enc := base64.URLEncoding.EncodeToString([]byte(winningBid.NURL))
-			winningBid.NURL = fmt.Sprintf("https://mediator.example.com/win?dsp=%s&impid=%s&orig=%s",
-				winner, winningBid.ImpID, enc)
+		// wrap creative + NURL proxy
+		winBid.AdM = wrapCreative(winBid.AdM, winner, winBid.ImpID, cfg.Server.PublicBaseURL, logf)
+		if winBid.NURL != "" {
+			enc := base64.URLEncoding.EncodeToString([]byte(winBid.NURL))
+			winBid.NURL = fmt.Sprintf("%s/win?dsp=%s&impid=%s&orig=%s",
+				strings.TrimRight(cfg.Server.PublicBaseURL, "/"), winner, winBid.ImpID, enc)
 		}
 
 		resp := openrtb.BidResponse{
-			ID: bidReq.ID,
+			ID: req.ID,
 			SeatBid: []openrtb.SeatBid{{
 				Seat: winner,
-				Bid:  []openrtb.Bid{winningBid},
+				Bid:  []openrtb.Bid{winBid},
 			}},
-			Cur: "USD",
+			Cur: cfg.Server.BaseCurrency, // цена отдана уже в базовой валюте (USD)
 		}
-
-		out, _ := json.Marshal(resp)
 		w.Header().Set("Content-Type", "application/json")
-		w.Write(out)
+		_ = json.NewEncoder(w).Encode(resp)
 	})
 
-	// /win — прокси уведомления о победе
-	http.HandleFunc("/win", func(w http.ResponseWriter, r *http.Request) {
-		dsp := r.URL.Query().Get("dsp")
-		imp := r.URL.Query().Get("impid")
-		origB64 := r.URL.Query().Get("orig")
-
-		if dsp == "" || origB64 == "" {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-
-		// учёт победы
-		rdb.Incr(r.Context(), "WIN:"+dsp+":"+imp)
-
-		// форвард DSP-у
-		origURLBytes, _ := base64.URLEncoding.DecodeString(origB64)
-		go http.Get(string(origURLBytes)) // fire-and-forget
-
-		// tiny gif, чтобы SSP довольна
-		w.Header().Set("Content-Type", "image/gif")
-		w.Write(onePxGif)
-	})
-
-	// /imp — пиксель-показ
+	// /imp — учёт показов с TTL
 	http.HandleFunc("/imp", func(w http.ResponseWriter, r *http.Request) {
 		dsp := r.URL.Query().Get("dsp")
 		imp := r.URL.Query().Get("impid")
-		rdb.Incr(r.Context(), "IMP:"+dsp+":"+imp)
+		key := "IMP:" + dsp + ":" + imp
+		cnt := rdb.Incr(r.Context(), key)
+		if cfg.Redis.TTL.ImpTTL > 0 {
+			rdb.Expire(r.Context(), key, time.Duration(cfg.Redis.TTL.ImpTTL)*time.Second)
+		}
+		logf("track.imp dsp=%s imp=%s cnt=%v", dsp, imp, cnt.Val())
 		w.Header().Set("Content-Type", "image/gif")
 		w.Write(onePxGif)
 	})
 
-	// /clk — кликовый редирект
+	// /clk — редирект с учётом TTL
 	http.HandleFunc("/clk", func(w http.ResponseWriter, r *http.Request) {
 		dsp := r.URL.Query().Get("dsp")
 		imp := r.URL.Query().Get("impid")
 		enc := r.URL.Query().Get("orig")
 		dstBytes, _ := base64.URLEncoding.DecodeString(enc)
 		dst := string(dstBytes)
-
-		rdb.Incr(r.Context(), "CLK:"+dsp+":"+imp)
+		key := "CLK:" + dsp + ":" + imp
+		cnt := rdb.Incr(r.Context(), key)
+		if cfg.Redis.TTL.ClkTTL > 0 {
+			rdb.Expire(r.Context(), key, time.Duration(cfg.Redis.TTL.ClkTTL)*time.Second)
+		}
+		logf("track.clk dsp=%s imp=%s cnt=%v url=%s", dsp, imp, cnt.Val(), dst)
 		http.Redirect(w, r, dst, http.StatusFound)
 	})
 
-	addr := fmt.Sprintf(":%d", cfg.Server.Port)
-	utils.Info("RTB-server started on %s", addr)
+	// /win — прокси win-notice (без TTL, как событие)
+	http.HandleFunc("/win", func(w http.ResponseWriter, r *http.Request) {
+		dsp := r.URL.Query().Get("dsp")
+		imp := r.URL.Query().Get("impid")
+		origB64 := r.URL.Query().Get("orig")
+		if dsp == "" || origB64 == "" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		rdb.Incr(r.Context(), "WIN:"+dsp+":"+imp)
+		origURL, _ := base64.URLEncoding.DecodeString(origB64)
+		go http.Get(string(origURL)) // fire-and-forget
+		w.Header().Set("Content-Type", "image/gif")
+		w.Write(onePxGif)
+	})
+
+	// /usersync — сохраняем сопоставление uid<->ext_uid по DSP
+	http.HandleFunc("/usersync", func(w http.ResponseWriter, r *http.Request) {
+		type in struct{ UID, DSP, ExtUID string }
+		var p in
+		if r.Method == http.MethodPost {
+			if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+				http.Error(w, "bad json", http.StatusBadRequest)
+				return
+			}
+		} else {
+			p.UID = r.URL.Query().Get("uid")
+			p.DSP = r.URL.Query().Get("dsp")
+			p.ExtUID = r.URL.Query().Get("ext_uid")
+		}
+		if p.UID == "" || p.DSP == "" || p.ExtUID == "" {
+			http.Error(w, "missing uid/dsp/ext_uid", http.StatusBadRequest)
+			return
+		}
+		key := fmt.Sprintf("SYNC:%s:%s", p.UID, p.DSP)
+		if err := rdb.Set(r.Context(), key, p.ExtUID, 30*24*time.Hour).Err(); err != nil {
+			http.Error(w, "redis error", http.StatusInternalServerError)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok"})
+	})
+
+	// /debug/status — лёгкий срез метрик Redis/AF
+	http.HandleFunc("/debug/status", func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		dbsize, _ := rdb.DBSize(ctx).Result()
+		qps, _ := rdb.Get(ctx, "STAT:QPS").Int64()
+
+		// берём ограниченно TTL по AF-ключам
+		type kttl struct {
+			Key string
+			TTL int64
+		}
+		var ttls []kttl
+		iter := rdb.Scan(ctx, 0, "AF:IP:*", 100).Iterator()
+		for iter.Next(ctx) {
+			key := iter.Val()
+			ttl, _ := rdb.TTL(ctx, key).Result()
+			ttls = append(ttls, kttl{Key: key, TTL: int64(ttl.Seconds())})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"redis_dbsize":          dbsize,
+			"qps_last_1s":           qps,
+			"active_dsp_configured": len(cfg.DSP),
+			"af_ip_ttls":            ttls,
+		})
+	})
+
+	addr := cfg.Server.Addr
+	if addr == "" {
+		addr = ":8080"
+	}
+	log.Printf("RTB exchange listening on %s", addr)
 	return http.ListenAndServe(addr, nil)
 }
 
-// ---------- creative wrapping ----------
+func convertDSP(in []dsp.DSPResult) []openrtb.DSPResult {
+	out := make([]openrtb.DSPResult, 0, len(in))
+	for _, d := range in {
+		out = append(out, openrtb.DSPResult{
+			DSP:     openrtb.DSPConfig{Name: d.DSP.Name, Endpoint: d.DSP.Endpoint},
+			BidResp: d.BidResp,
+			Err:     d.Err,
+		})
+	}
+	return out
+}
 
-// wrapCreative вставляет <img src="/imp"> и оборачивает href на /clk.
-func wrapCreative(adm, dspName, impid string) string {
+// wrapCreative вставляет /imp-пиксель и переписывает первую ссылку через /clk.
+// Пишет логи через logf.
+func wrapCreative(adm, dspName, impid, base string, logf func(string, ...any)) string {
 	if adm == "" {
 		return adm
 	}
-	impURL := fmt.Sprintf(`https://mediator.example.com/imp?dsp=%s&impid=%s`, dspName, impid)
+	base = strings.TrimRight(base, "/")
+	impURL := fmt.Sprintf(`%s/imp?dsp=%s&impid=%s`, base, dspName, impid)
+	logf("wrap.imp url=%s", impURL)
 
-	// вставляем пиксель
+	// <img> пиксель
 	if strings.Contains(strings.ToLower(adm), "</body>") {
 		adm = regexp.MustCompile(`(?i)</body>`).
-			ReplaceAllString(adm,
-				fmt.Sprintf(`<img src="%s" style="display:none" /></body>`, impURL))
+			ReplaceAllString(adm, fmt.Sprintf(`<img src="%s" style="display:none" /></body>`, impURL))
 	} else {
 		adm += fmt.Sprintf(`<img src="%s" style="display:none" />`, impURL)
 	}
 
-	// подмена первой ссылки
+	// переписываем первый href
 	hrefRe := regexp.MustCompile(`href="([^"]+)"`)
+	first := true
 	adm = hrefRe.ReplaceAllStringFunc(adm, func(in string) string {
+		if !first {
+			return in
+		}
+		first = false
 		m := hrefRe.FindStringSubmatch(in)
 		if len(m) < 2 {
 			return in
 		}
 		enc := base64.URLEncoding.EncodeToString([]byte(m[1]))
-		clk := fmt.Sprintf(`href="https://mediator.example.com/clk?dsp=%s&impid=%s&orig=%s"`,
-			dspName, impid, enc)
+		clk := fmt.Sprintf(`href="%s/clk?dsp=%s&impid=%s&orig=%s"`, base, dspName, impid, enc)
+		logf("wrap.clk redirect=%s", clk)
 		return clk
 	})
 

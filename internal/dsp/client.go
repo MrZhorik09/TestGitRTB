@@ -5,73 +5,84 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io/ioutil"
+	"net"
 	"net/http"
-	"sync"
 	"time"
 
 	cfg "gitlab.com/advertisingteam/AdvertisingTeam-project/rtb_exchange/internal/config"
 	"gitlab.com/advertisingteam/AdvertisingTeam-project/rtb_exchange/internal/openrtb"
 )
 
-// DSPResult объединяет DSPConfig (из config) и ответ BidResponse/ошибку.
 type DSPResult struct {
 	DSP     cfg.DSPConfig
 	BidResp openrtb.BidResponse
 	Err     error
 }
 
-// SendBids параллельно отправляет один и тот же OpenRTB-запрос (rawJSON) всем DSP,
-// прошедшим фильтрацию, и возвращает срез DSPResult в том же порядке, что и входящий список.
+var transport = &http.Transport{
+	Proxy:               http.ProxyFromEnvironment,
+	MaxIdleConns:        512,
+	MaxIdleConnsPerHost: 128,
+	IdleConnTimeout:     30 * time.Second,
+	DialContext: (&net.Dialer{
+		Timeout:   25 * time.Millisecond,
+		KeepAlive: 30 * time.Second,
+	}).DialContext,
+	TLSHandshakeTimeout:   25 * time.Millisecond,
+	ExpectContinueTimeout: 0,
+	DisableCompression:    true,
+}
+
 func SendBids(ctx context.Context, rawJSON []byte, dsps []cfg.DSPConfig) []DSPResult {
-	client := &http.Client{
-		Timeout: 500 * time.Millisecond,
+	results := make([]DSPResult, len(dsps))
+	if len(dsps) == 0 {
+		return results
 	}
 
-	results := make([]DSPResult, len(dsps))
-	var wg sync.WaitGroup
-
-	for i, dsp := range dsps {
-		wg.Add(1)
-		go func(i int, dsp cfg.DSPConfig) {
-			defer wg.Done()
-			results[i].DSP = dsp
-
+	client := &http.Client{Transport: transport, Timeout: 50 * time.Millisecond}
+	
+	// Launch all goroutines at once for maximum parallelism
+	done := make(chan int, len(dsps))
+	for i, d := range dsps {
+		go func(ix int, dsp cfg.DSPConfig) {
+			results[ix].DSP = dsp
+			
 			req, err := http.NewRequestWithContext(ctx, http.MethodPost, dsp.Endpoint, bytes.NewReader(rawJSON))
 			if err != nil {
-				results[i].Err = fmt.Errorf("error forming request to DSP %s: %w", dsp.Name, err)
+				results[ix].Err = fmt.Errorf("req %s: %w", dsp.Name, err)
+				done <- ix
 				return
 			}
 			req.Header.Set("Content-Type", "application/json")
 
 			resp, err := client.Do(req)
 			if err != nil {
-				results[i].Err = fmt.Errorf("error calling DSP %s: %w", dsp.Name, err)
+				results[ix].Err = fmt.Errorf("call %s: %w", dsp.Name, err)
+				done <- ix
 				return
 			}
 			defer resp.Body.Close()
-
+			
 			if resp.StatusCode != http.StatusOK {
-				results[i].Err = fmt.Errorf("unexpected status code from DSP %s: %d", dsp.Name, resp.StatusCode)
+				results[ix].Err = fmt.Errorf("status %s: %d", dsp.Name, resp.StatusCode)
+				done <- ix
 				return
 			}
-
-			body, err := ioutil.ReadAll(resp.Body)
-			if err != nil {
-				results[i].Err = fmt.Errorf("error reading response from DSP %s: %w", dsp.Name, err)
+			
+			if err := json.NewDecoder(resp.Body).Decode(&results[ix].BidResp); err != nil {
+				results[ix].Err = fmt.Errorf("decode %s: %w", dsp.Name, err)
+				done <- ix
 				return
 			}
-
-			var bidResp openrtb.BidResponse
-			if err := json.Unmarshal(body, &bidResp); err != nil {
-				results[i].Err = fmt.Errorf("error unmarshalling JSON from DSP %s: %w", dsp.Name, err)
-				return
-			}
-
-			results[i].BidResp = bidResp
-		}(i, dsp)
+			
+			done <- ix
+		}(i, d)
 	}
-
-	wg.Wait()
+	
+	// Wait for all goroutines to complete
+	for i := 0; i < len(dsps); i++ {
+		<-done
+	}
+	
 	return results
 }

@@ -1,7 +1,6 @@
 package openrtb
 
-// Здесь описаны только минимальные поля, нужные для работы.
-// Структуры взяты из PDF :contentReference[oaicite:6]{index=6} (упрощённые OpenRTB).
+// ---- Request ----
 
 type OpenRTBRequest struct {
 	ID     string       `json:"id"`
@@ -13,7 +12,9 @@ type OpenRTBRequest struct {
 }
 
 type Impression struct {
-	ID string `json:"id"`
+	ID          string  `json:"id"`
+	BidFloor    float64 `json:"bidfloor,omitempty"`
+	BidFloorCur string  `json:"bidfloorcur,omitempty"`
 }
 
 type Device struct {
@@ -26,18 +27,14 @@ type Device struct {
 type User struct {
 	ID string `json:"id,omitempty"`
 }
-
 type App struct {
-	ID   string `json:"id,omitempty"`
-	Name string `json:"name,omitempty"`
+	ID, Name string `json:"id,omitempty" json:"name,omitempty"`
 }
-
 type Site struct {
-	ID     string `json:"id,omitempty"`
-	Domain string `json:"domain,omitempty"`
+	ID, Domain string `json:"id,omitempty" json:"domain,omitempty"`
 }
 
-// --------------------------------
+// ---- Response ----
 
 type BidResponse struct {
 	ID      string    `json:"id"`
@@ -59,17 +56,15 @@ type Bid struct {
 	NURL  string  `json:"nurl,omitempty"`
 }
 
-// DSPResult используется для сбора ответа от каждого DSP.
+// ---- Вспомогательные типы для обмена между пакетами ----
+
 type DSPResult struct {
 	DSP     DSPConfig
 	BidResp BidResponse
 	Err     error
 }
 
-// Повторяем DSPConfig здесь для удобства импорта в auction/dsp.
-// Но можно просто импортировать из internal/config, если нужен полный тип:
-// type DSPConfig = config.DSPConfig
-
+// Упрощённый DSPConfig (чтобы не тянуть internal/config и не ловить циклический импорт)
 type DSPConfig struct {
 	Name     string
 	Endpoint string

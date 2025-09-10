@@ -1,34 +1,46 @@
 server:
-  port: 8080
+  addr: ":8080"
+  request_timeout_ms: 80
+  log_bids: false
+  allow_currencies: ["USD","RUB"]   # EUR будет отброшен
+  base_currency: "USD"
+  fx_rates: { "USD": 1.0, "RUB": 0.011 }
+  public_base_url: "https://mediator.example.com"
 
-geoip_db: "./GeoLite2-Country.mmdb"          # база GeoIP для страны
-anonymous_ip_db: "./GeoIP2-Anonymous-IP.mmdb" # база MaxMind Anonymous-IP
+dsp_filters:
+  os: ["Android","iOS"]  # пустой список => разрешить все
 
 redis:
-  addr: "localhost:6379"
+  addr: "127.0.0.1:6379"
   db: 0
   password: ""
+  ttl_sec:
+    rate_window: 60
+    imp_ttl: 86400
+    clk_ttl: 86400
+
+clickhouse:
+  addr: "tcp://127.0.0.1:9000"
+  user: "default"
+  password: ""
+  database: "rtb"
 
 antifraud:
-  ip_rate_per_minute: 120   # лимит запросов с одного IP в минуту
-  block_bot_ua: true        # блокировать пустые UA и *bot*
-  block_anonymous_ip: true  # резать Tor/VPN/Proxy из anonymous_ip_db
+  ip_rate_per_minute: 0
+  block_bot_ua: false
+  block_anonymous_ip: false
+
+data:
+  geoip_db: "/opt/data/GeoLite2-Country.mmdb"
+  anonymous_ip_db: "/opt/data/GeoIP2-Anonymous-IP.mmdb"
 
 dsp:
-  - name: dsp1
-    endpoint: "http://localhost:9001/bid"
-    filters:
-      countries: ["US", "CA"]
-      device_types: ["mobile", "desktop"]
-
-  - name: dsp2
-    endpoint: "http://localhost:9002/bid"
-    filters:
-      countries: ["US", "GB"]
-      device_types: ["mobile"]
-
-  - name: dsp3
-    endpoint: "http://localhost:9003/bid"
-    filters:
-      countries: ["RU"]
-      device_types: ["desktop"]
+  - name: "dspA"
+    endpoint: "http://127.0.0.1:18081/bid"
+    timeout_ms: 40
+  - name: "dspB"
+    endpoint: "http://127.0.0.1:18082/bid"
+    timeout_ms: 40
+  - name: "dspC"
+    endpoint: "http://127.0.0.1:18083/bid"
+    timeout_ms: 40

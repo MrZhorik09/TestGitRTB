@@ -1,0 +1,10 @@
+{
+  "id": "req-1",
+  "imp": [
+    { "id": "imp-1", "bidfloor": 0.5, "bidfloorcur": "USD" }
+  ],
+  "device": {
+    "ip": "8.8.8.8",
+    "ua": "Mozilla/5.0 (Linux; Android 13) Chrome/119 Mobile"
+  }
+}
