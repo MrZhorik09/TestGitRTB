@@ -1,0 +1,39 @@
+# Пример конфигурации нескольких DSP в одном файле (YAML)
+# Можно добавить несколько DSP сразу
+
+dsps:
+  - id: "dsp-video-001"
+    name: "Video DSP Alpha"
+    endpoint: "https://video-dsp.example.com/bid"
+    timeout_ms: 120
+    status: "active"
+    priority: 90
+    qps: 2000
+    tags:
+      - "video"
+      - "premium"
+    description: "Premium video advertising platform"
+
+  - id: "dsp-mobile-001"
+    name: "Mobile DSP Beta"
+    endpoint: "https://mobile-dsp.example.com/bid"
+    timeout_ms: 100
+    status: "active"
+    priority: 85
+    qps: 1500
+    tags:
+      - "mobile"
+      - "app"
+    description: "Mobile app advertising platform"
+
+  - id: "dsp-native-001"
+    name: "Native DSP Gamma"
+    endpoint: "https://native-dsp.example.com/bid"
+    timeout_ms: 110
+    status: "active"
+    priority: 80
+    qps: 1000
+    tags:
+      - "native"
+      - "content"
+    description: "Native content advertising platform"

@@ -1,0 +1,123 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: billing-migration-sql
+data:
+  migration.sql: |
+    -- Таблица для финансовых транзакций
+    CREATE TABLE IF NOT EXISTS rtb.billing_transactions (
+        id String,
+        type String,
+        status String,
+        timestamp DateTime,
+        date Date,
+        ssp_name String,
+        dsp_name String,
+        request_id String,
+        imp_id String,
+        bid_id String,
+        amount_usd Float64,
+        currency String,
+        amount_orig Float64,
+        ssp_cost_usd Float64,
+        dsp_revenue_usd Float64,
+        margin_usd Float64,
+        margin_percent Float64,
+        creative_id String,
+        country String,
+        device_ip String
+    ) ENGINE = MergeTree()
+    PARTITION BY toYYYYMM(date)
+    ORDER BY (date, timestamp, type, dsp_name)
+    TTL date + INTERVAL 365 DAY;
+
+    -- Таблица для расчётов с партнёрами
+    CREATE TABLE IF NOT EXISTS rtb.billing_settlements (
+        id String,
+        type String,
+        partner String,
+        start_date DateTime,
+        end_date DateTime,
+        created_at DateTime,
+        total_transactions UInt64,
+        total_amount_usd Float64,
+        currency String,
+        status String,
+        total_cost_usd Float64,
+        total_revenue_usd Float64,
+        notes String,
+        paid_at DateTime,
+        error_message String
+    ) ENGINE = MergeTree()
+    ORDER BY (created_at, type, partner)
+    TTL created_at + INTERVAL 730 DAY;
+
+    -- Таблица для трекинга платёжных событий
+    CREATE TABLE IF NOT EXISTS rtb.billing_events (
+        event_time DateTime,
+        event_date Date,
+        event_type String,
+        request_id String,
+        imp_id String,
+        bid_id String,
+        ssp_name String,
+        dsp_name String,
+        amount_usd Float64,
+        currency String,
+        device_ip String,
+        country String,
+        user_agent String,
+        confirmed Bool,
+        error_message String
+    ) ENGINE = MergeTree()
+    PARTITION BY toYYYYMM(event_date)
+    ORDER BY (event_date, event_time, event_type, dsp_name)
+    TTL event_date + INTERVAL 180 DAY;
+
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: billing-migration
+spec:
+  template:
+    spec:
+      containers:
+      - name: clickhouse-client
+        image: clickhouse/clickhouse-client:latest
+        command:
+        - /bin/sh
+        - -c
+        - |
+          echo "Applying billing migrations..."
+          clickhouse-client \
+            --host=rc1d-cmn9p85br4aia6kn.mdb.yandexcloud.net \
+            --port=9440 \
+            --secure \
+            --accept-invalid-certificate \
+            --user=admin \
+            --password=12345678 \
+            --database=rtb \
+            --multiquery < /migrations/migration.sql
+
+          echo "Verifying tables..."
+          clickhouse-client \
+            --host=rc1d-cmn9p85br4aia6kn.mdb.yandexcloud.net \
+            --port=9440 \
+            --secure \
+            --accept-invalid-certificate \
+            --user=admin \
+            --password=12345678 \
+            --database=rtb \
+            --query="SHOW TABLES LIKE '%billing%'"
+
+          echo "Migration completed successfully!"
+        volumeMounts:
+        - name: migration-sql
+          mountPath: /migrations
+      volumes:
+      - name: migration-sql
+        configMap:
+          name: billing-migration-sql
+      restartPolicy: Never
+  backoffLimit: 3

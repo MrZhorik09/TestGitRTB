@@ -1,0 +1,187 @@
+# Prometheus ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: rtb-exchange
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+
+    alerting:
+      alertmanagers:
+      - static_configs:
+        - targets:
+          - alertmanager-service:9093
+
+    rule_files:
+      - /etc/prometheus/alerts.yml
+
+    scrape_configs:
+      # Prometheus self-monitoring
+      - job_name: 'prometheus'
+        static_configs:
+        - targets: ['localhost:9090']
+
+      # RTB Exchange metrics
+      - job_name: 'rtb-exchange'
+        static_configs:
+        - targets: ['rtb-exchange-service:8080']
+        metrics_path: '/metrics'
+
+      # Redis metrics
+      - job_name: 'redis'
+        static_configs:
+        - targets: ['rtb-redis-service:6379']
+
+      # ClickHouse metrics
+      - job_name: 'clickhouse'
+        static_configs:
+        - targets: ['rtb-clickhouse-service:8123']
+        metrics_path: '/metrics'
+
+  alerts.yml: |
+    groups:
+    - name: rtb_alerts
+      interval: 10s
+      rules:
+      # High latency alert
+      - alert: HighLatency
+        expr: rtb_exchange_latency_ms > 200
+        for: 10s
+        labels:
+          severity: warning
+        annotations:
+          summary: "High RTB Exchange latency"
+          description: "Latency is {{ $value }}ms (threshold: 200ms)"
+
+      # Low QPS alert
+      - alert: LowQPS
+        expr: rate(rtb_exchange_requests_total[1m]) < 100
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Low QPS on RTB Exchange"
+          description: "QPS is {{ $value }} (threshold: 100 req/s)"
+
+      # High error rate
+      - alert: HighErrorRate
+        expr: rate(rtb_exchange_errors_total[1m]) > 10
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High error rate on RTB Exchange"
+          description: "Error rate is {{ $value }} errors/s"
+
+      # Redis down
+      - alert: RedisDown
+        expr: up{job="redis"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis is down"
+          description: "Redis has been down for more than 30 seconds"
+
+      # ClickHouse down
+      - alert: ClickHouseDown
+        expr: up{job="clickhouse"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "ClickHouse is down"
+          description: "ClickHouse has been down for more than 30 seconds"
+
+---
+# Prometheus Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: rtb-exchange
+  labels:
+    app: prometheus
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: prometheus
+  template:
+    metadata:
+      labels:
+        app: prometheus
+    spec:
+      securityContext:
+        fsGroup: 65534
+        runAsUser: 65534
+        runAsNonRoot: true
+      containers:
+      - name: prometheus
+        image: prom/prometheus:latest
+        args:
+          - '--config.file=/etc/prometheus/prometheus.yml'
+          - '--storage.tsdb.path=/prometheus'
+          - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+          - '--web.console.templates=/usr/share/prometheus/consoles'
+          - '--web.enable-lifecycle'
+        ports:
+        - containerPort: 9090
+          name: http
+        volumeMounts:
+        - name: config
+          mountPath: /etc/prometheus
+        - name: storage
+          mountPath: /prometheus
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "200m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+      volumes:
+      - name: config
+        configMap:
+          name: prometheus-config
+      - name: storage
+        persistentVolumeClaim:
+          claimName: prometheus-pvc
+
+---
+# Prometheus Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus-service
+  namespace: rtb-exchange
+  labels:
+    app: prometheus
+spec:
+  type: ClusterIP
+  ports:
+  - port: 9090
+    targetPort: 9090
+    protocol: TCP
+    name: http
+  selector:
+    app: prometheus
+
+---
+# Prometheus PersistentVolumeClaim
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prometheus-pvc
+  namespace: rtb-exchange
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: yc-network-hdd

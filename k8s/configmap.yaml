@@ -1,0 +1,54 @@
+# ConfigMap для RTB Exchange конфигурации
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rtb-exchange-config
+  namespace: rtb-exchange
+data:
+  CLICKHOUSE_HOST: "rtb-clickhouse-service"
+  CLICKHOUSE_PORT: "9000"
+  CLICKHOUSE_DATABASE: "rtb"
+  REDIS_HOST: "rtb-redis-service"
+  REDIS_PORT: "6379"
+  DOMAIN: "motex-rtb.ru"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-config
+  namespace: rtb-exchange
+data:
+  nginx.conf: |
+    user nginx;
+    worker_processes auto;
+    error_log /var/log/nginx/error.log warn;
+    pid /var/run/nginx.pid;
+
+    events {
+        worker_connections 4096;
+        use epoll;
+        multi_accept on;
+    }
+
+    http {
+        include /etc/nginx/mime.types;
+        default_type application/octet-stream;
+
+        log_format main '$remote_addr - $remote_user [$time_local] "$request" '
+                        '$status $body_bytes_sent "$http_referer" '
+                        '"$http_user_agent" "$http_x_forwarded_for"';
+
+        access_log /var/log/nginx/access.log main;
+
+        sendfile on;
+        tcp_nopush on;
+        tcp_nodelay on;
+        keepalive_timeout 65;
+
+        gzip on;
+        gzip_vary on;
+        gzip_proxied any;
+        gzip_comp_level 6;
+
+        include /etc/nginx/conf.d/*.conf;
+    }

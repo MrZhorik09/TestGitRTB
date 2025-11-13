@@ -1,0 +1,105 @@
+# ClickHouse StatefulSet и Service
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rtb-clickhouse
+  namespace: rtb-exchange
+  labels:
+    app: clickhouse
+spec:
+  serviceName: rtb-clickhouse-service
+  replicas: 1
+  selector:
+    matchLabels:
+      app: clickhouse
+  template:
+    metadata:
+      labels:
+        app: clickhouse
+    spec:
+      containers:
+      - name: clickhouse
+        image: clickhouse/clickhouse-server:24.8
+        ports:
+        - containerPort: 8123
+          name: http
+        - containerPort: 9000
+          name: native
+        - containerPort: 9440
+          name: secure
+        env:
+        - name: CLICKHOUSE_DB
+          value: "rtb"
+        - name: CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT
+          value: "1"
+        - name: CLICKHOUSE_USER
+          valueFrom:
+            secretKeyRef:
+              name: rtb-secrets
+              key: CLICKHOUSE_USER
+        - name: CLICKHOUSE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: rtb-secrets
+              key: CLICKHOUSE_PASSWORD
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "1000m"
+        volumeMounts:
+        - name: clickhouse-data
+          mountPath: /var/lib/clickhouse
+        livenessProbe:
+          exec:
+            command:
+            - clickhouse-client
+            - --query
+            - SELECT 1
+          initialDelaySeconds: 60
+          periodSeconds: 30
+        readinessProbe:
+          exec:
+            command:
+            - clickhouse-client
+            - --query
+            - SELECT 1
+          initialDelaySeconds: 30
+          periodSeconds: 10
+  volumeClaimTemplates:
+  - metadata:
+      name: clickhouse-data
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      resources:
+        requests:
+          storage: 50Gi
+      storageClassName: yc-network-hdd
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rtb-clickhouse-service
+  namespace: rtb-exchange
+  labels:
+    app: clickhouse
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8123
+    targetPort: 8123
+    protocol: TCP
+    name: http
+  - port: 9000
+    targetPort: 9000
+    protocol: TCP
+    name: native
+  - port: 9440
+    targetPort: 9440
+    protocol: TCP
+    name: secure
+  selector:
+    app: clickhouse
+  clusterIP: None  # Headless service для StatefulSet

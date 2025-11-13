@@ -1,39 +1,46 @@
-# Stage 1: собираем бинарник
-FROM golang:1.23-alpine AS builder
+# Multi-stage build для RTB Exchange
+FROM golang:1.21-alpine AS builder
 
-# Устанавливаем рабочую директорию
-WORKDIR /app
+# Установка зависимостей для сборки
+RUN apk add --no-cache git gcc musl-dev
 
-# Копируем манифесты модулей и подтягиваем зависимости
-COPY go.mod go.sum ./
-RUN go mod download
+# Рабочая директория
+WORKDIR /build
 
-# Копируем весь исходный код в образ
+# Копируем go.mod
+COPY go.mod ./
+
+# Копируем исходный код сразу (чтобы go mod download мог найти локальные пакеты)
 COPY . .
 
-# Собираем статически скомпилированный бинарник
-# CGO_ENABLED=0 → отключаем CGO, GOOS=linux, чтобы получилось чистое Linux-исполнение
-RUN CGO_ENABLED=0 GOOS=linux go build -o rtb-exchange ./cmd/rtb-exchange
+# Загружаем зависимости
+RUN go mod download
 
-# Stage 2: минимальный runtime-образ
+# Собираем приложение
+RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o rtb-exchange ./cmd/rtb_exchange
+
+# Финальный образ
 FROM alpine:latest
 
-# Устанавливаем сертификаты (на случай HTTPS-запросов из Go-кода)
-RUN apk --no-cache add ca-certificates
+# Установка ca-certificates для HTTPS запросов
+RUN apk --no-cache add ca-certificates tzdata
 
-# Создаём рабочую директорию внутри контейнера
-WORKDIR /root/
+WORKDIR /app
 
-# Копируем собранный бинарник
-COPY --from=builder /app/rtb-exchange .
+# Копируем бинарник из builder
+COPY --from=builder /build/rtb-exchange .
 
-# Копируем конфиг и базы GeoIP
-COPY --from=builder /app/config.yaml .
-COPY --from=builder /app/GeoLite2-Country.mmdb .
-COPY --from=builder /app/GeoIP2-Anonymous-IP.mmdb .
+# Копируем конфигурационные файлы
+COPY config.yaml .
+COPY dsp-configs ./dsp-configs
+COPY ssp-configs ./ssp-configs
 
-# Открываем порт, на котором слушает Go-сервис
+# Expose порт
 EXPOSE 8080
 
-# По умолчанию запускаем бинарник с флагом -config
+# Healthcheck
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://localhost:8080/health || exit 1
+
+# Запуск приложения
 CMD ["./rtb-exchange", "-config", "config.yaml"]

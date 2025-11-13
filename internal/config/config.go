@@ -1,5 +1,11 @@
 package config
 
+type AgeGateConfig struct {
+	Enabled      bool `yaml:"enabled"`
+	MinAge       int  `yaml:"min_age"`
+	RememberDays int  `yaml:"remember_days"`
+}
+
 type ServerConfig struct {
 	Addr             string             `yaml:"addr"`               // ":8080"
 	RequestTimeoutMs int                `yaml:"request_timeout_ms"` // 80..120 мс
@@ -8,6 +14,7 @@ type ServerConfig struct {
 	BaseCurrency     string             `yaml:"base_currency"`      // "USD"
 	FXRates          map[string]float64 `yaml:"fx_rates"`           // {"RUB":0.011,"USD":1}
 	PublicBaseURL    string             `yaml:"public_base_url"`    // "https://mediator.example.com"
+	Age              AgeGateConfig      `yaml:"age_gate"`
 }
 
 type DSPFilters struct {
@@ -28,10 +35,13 @@ type RedisConfig struct {
 }
 
 type ClickHouseConfig struct {
-	Addr     string `yaml:"addr"` // "tcp://host:9000"
-	User     string `yaml:"user"`
-	Password string `yaml:"password"`
-	Database string `yaml:"database"`
+	Addr          string `yaml:"addr"`           // "tcp://host:9000"
+	User          string `yaml:"user"`
+	Password      string `yaml:"password"`
+	Database      string `yaml:"database"`
+	BatchSize     int    `yaml:"batch_size"`     // размер батча для записи
+	FlushInterval int    `yaml:"flush_interval"` // интервал флаша в секундах
+	Enabled       bool   `yaml:"enabled"`        // включено ли логирование
 }
 
 type DSPConfig struct {
@@ -51,6 +61,17 @@ type DataFiles struct {
 	AnonymousIPDB string `yaml:"anonymous_ip_db"` // путь к GeoIP2-Anonymous-IP.mmdb
 }
 
+type RobokassaConfig struct {
+	Enabled        bool   `yaml:"enabled"`         // включена ли интеграция
+	MerchantLogin  string `yaml:"merchant_login"`  // логин магазина
+	Password1      string `yaml:"password1"`       // пароль для формирования ссылки на оплату
+	Password2      string `yaml:"password2"`       // пароль для проверки Result URL
+	TestMode       bool   `yaml:"test_mode"`       // тестовый режим
+	ResultURL      string `yaml:"result_url"`      // URL для callback от Robokassa
+	SuccessURL     string `yaml:"success_url"`     // URL для перенаправления после успешной оплаты
+	FailURL        string `yaml:"fail_url"`        // URL для перенаправления после неудачной оплаты
+}
+
 type Config struct {
 	Server     ServerConfig     `yaml:"server"`
 	DSPFilters DSPFilters       `yaml:"dsp_filters"`
@@ -59,4 +80,5 @@ type Config struct {
 	AntiFraud  AntiFraudConfig  `yaml:"antifraud"`
 	Data       DataFiles        `yaml:"data"`
 	DSP        []DSPConfig      `yaml:"dsp"`
+	Robokassa  RobokassaConfig  `yaml:"robokassa"`
 }

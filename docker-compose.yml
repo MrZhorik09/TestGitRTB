@@ -1,45 +1,315 @@
-services:
-  exchange:
-    build: .
-    container_name: exchange
-    ports: ["8080:8080"]
-    depends_on: [redis, clickhouse]
-    volumes:
-      - ./config.yaml:/app/config.yaml:ro
-    environment:
-      - CONFIG_PATH=/app/config.yaml
+version: '3.8'
 
-  redis:
-    image: redis:7-alpine
-    container_name: redis
-    command: ["redis-server","--appendonly","yes"]
-
-  clickhouse:
-    image: clickhouse/clickhouse-server:24.8
-    container_name: clickhouse
-    environment:
-      - CLICKHOUSE_DB=rtb
-      - CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1
-    ports: ["8123:8123", "9000:9000"]
-    volumes:
-      - ch_data:/var/lib/clickhouse
-
-  # (опционально) локальные фейковые DSP для интеграционного теста:
-  dspA:
-    image: golang:1.22
-    working_dir: /app
-    volumes: [".:/app"]
-    command: ["go","run","./internal/fakedsp","-port=:18081","-cur=USD","-mult=1.00"]
-  dspB:
-    image: golang:1.22
-    working_dir: /app
-    volumes: [".:/app"]
-    command: ["go","run","./internal/fakedsp","-port=:18082","-cur=USD","-mult=1.15"]
-  dspC:
-    image: golang:1.22
-    working_dir: /app
-    volumes: [".:/app"]
-    command: ["go","run","./internal/fakedsp","-port=:18083","-cur=RUB","-mult=110.0"]
+networks:
+  rtb-network:
+    driver: bridge
 
 volumes:
   ch_data:
+  redis_data:
+  airbyte_workspace:
+  airbyte_data:
+  airbyte_db:
+  prometheus_data:
+  alertmanager_data:
+  alertmanager_bot_data:
+  grafana_data:
+  nginx_logs:
+  certbot_logs:
+
+services:
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: rtb-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/sites:/etc/nginx/conf.d:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+      - ./nginx/html:/var/www/html:ro
+      - nginx_logs:/var/log/nginx
+    networks:
+      - rtb-network
+    restart: unless-stopped
+    depends_on:
+      - exchange
+      - airbyte-server
+      - prometheus
+      - grafana
+      - alertmanager
+    command: "/bin/sh -c 'while :; do sleep 6h & wait $${!}; nginx -s reload; done & nginx -g \"daemon off;\"'"
+
+  # Certbot for SSL certificates
+  certbot:
+    image: certbot/certbot:latest
+    container_name: rtb-certbot
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+      - certbot_logs:/var/log/letsencrypt
+    networks:
+      - rtb-network
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
+
+  # RTB Exchange - основное приложение
+  exchange:
+    build: .
+    container_name: rtb-exchange
+    ports:
+      - "8080:8080"
+    depends_on:
+      - redis
+      - clickhouse
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - ./dsp-configs:/app/dsp-configs:ro
+      - ./ssp-configs:/app/ssp-configs:ro
+    environment:
+      - CONFIG_PATH=/app/config.yaml
+      - CLICKHOUSE_HOST=clickhouse
+      - REDIS_HOST=redis
+    networks:
+      - rtb-network
+    restart: unless-stopped
+
+  # Redis - кеширование
+  redis:
+    image: redis:7-alpine
+    container_name: rtb-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - rtb-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # ClickHouse - хранилище данных
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    container_name: rtb-clickhouse
+    environment:
+      - CLICKHOUSE_DB=rtb
+      - CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1
+      - CLICKHOUSE_PASSWORD=12345678
+      - CLICKHOUSE_USER=admin
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+      - "9440:9440"
+    volumes:
+      - ch_data:/var/lib/clickhouse
+      - ./clickhouse-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - rtb-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Airbyte Database (PostgreSQL)
+  airbyte-db:
+    image: postgres:13-alpine
+    container_name: airbyte-db
+    environment:
+      - POSTGRES_USER=docker
+      - POSTGRES_PASSWORD=docker
+      - POSTGRES_DB=airbyte
+    volumes:
+      - airbyte_db:/var/lib/postgresql/data
+    networks:
+      - rtb-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docker"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Airbyte Temporal - workflow engine
+  airbyte-temporal:
+    image: temporalio/auto-setup:1.20.0
+    container_name: airbyte-temporal
+    environment:
+      - DB=postgresql
+      - DB_PORT=5432
+      - POSTGRES_USER=docker
+      - POSTGRES_PWD=docker
+      - POSTGRES_SEEDS=airbyte-db
+      - DYNAMIC_CONFIG_FILE_PATH=config/dynamicconfig/development.yaml
+    depends_on:
+      airbyte-db:
+        condition: service_healthy
+    networks:
+      - rtb-network
+    restart: unless-stopped
+
+  # Airbyte Server - API и UI
+  airbyte-server:
+    image: airbyte/server:0.50.33
+    container_name: airbyte-server
+    environment:
+      - DATABASE_USER=docker
+      - DATABASE_PASSWORD=docker
+      - DATABASE_HOST=airbyte-db
+      - DATABASE_PORT=5432
+      - DATABASE_DB=airbyte
+      - WORKSPACE_ROOT=/tmp/workspace
+      - CONFIG_ROOT=/data
+      - TRACKING_STRATEGY=logging
+      - AIRBYTE_VERSION=0.50.33
+      - AIRBYTE_ROLE=
+      - TEMPORAL_HOST=airbyte-temporal:7233
+    ports:
+      - "8000:8001"
+    depends_on:
+      airbyte-db:
+        condition: service_healthy
+      airbyte-temporal:
+        condition: service_started
+    volumes:
+      - airbyte_workspace:/tmp/workspace
+      - airbyte_data:/data
+      - ./dsp-configs:/dsp-configs:ro
+      - ./ssp-configs:/ssp-configs:ro
+    networks:
+      - rtb-network
+    restart: unless-stopped
+
+  # Airbyte Worker - выполнение синхронизаций
+  airbyte-worker:
+    image: airbyte/worker:0.50.33
+    container_name: airbyte-worker
+    environment:
+      - DATABASE_USER=docker
+      - DATABASE_PASSWORD=docker
+      - DATABASE_HOST=airbyte-db
+      - DATABASE_PORT=5432
+      - DATABASE_DB=airbyte
+      - WORKSPACE_ROOT=/tmp/workspace
+      - CONFIG_ROOT=/data
+      - AIRBYTE_VERSION=0.50.33
+      - TEMPORAL_HOST=airbyte-temporal:7233
+      - TRACKING_STRATEGY=logging
+      - LOCAL_ROOT=/tmp/airbyte_local
+      - WEBAPP_URL=http://airbyte-server:8001/
+    depends_on:
+      airbyte-db:
+        condition: service_healthy
+      airbyte-temporal:
+        condition: service_started
+      airbyte-server:
+        condition: service_started
+    volumes:
+      - airbyte_workspace:/tmp/workspace
+      - airbyte_data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./dsp-configs:/dsp-configs:ro
+      - ./ssp-configs:/ssp-configs:ro
+    networks:
+      - rtb-network
+    restart: unless-stopped
+
+  # Airbyte Webapp - веб-интерфейс
+  airbyte-webapp:
+    image: airbyte/webapp:0.50.33
+    container_name: airbyte-webapp
+    environment:
+      - AIRBYTE_ROLE=
+      - AIRBYTE_VERSION=0.50.33
+      - API_URL=/api/v1/
+      - TRACKING_STRATEGY=logging
+    depends_on:
+      - airbyte-server
+    networks:
+      - rtb-network
+    restart: unless-stopped
+
+  # Prometheus - мониторинг метрик
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: rtb-prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus-monitoring.yaml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - rtb-network
+    restart: unless-stopped
+    depends_on:
+      - exchange
+
+  # Alertmanager - управление алертами
+  alertmanager:
+    image: prom/alertmanager:latest
+    container_name: rtb-alertmanager
+    command:
+      - '--config.file=/etc/alertmanager/config.yml'
+      - '--storage.path=/alertmanager'
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./alertmanager-motex.yaml:/etc/alertmanager/config.yml:ro
+      - alertmanager_data:/alertmanager
+    networks:
+      - rtb-network
+    restart: unless-stopped
+
+  # Telegram Bot для алертов
+  alertmanager-bot:
+    image: metalmatze/alertmanager-bot:0.4.3
+    container_name: telegram-alertmanager-bot
+    environment:
+      - ALERTMANAGER_URL=http://alertmanager:9093
+      - BOLT_PATH=/data/bot.db
+      - STORE=bolt
+      - TELEGRAM_ADMIN=${TELEGRAM_ADMIN:-YOUR_CHAT_ID}
+      - TELEGRAM_TOKEN=${TELEGRAM_BOT_TOKEN:-YOUR_BOT_TOKEN}
+      - LISTEN_ADDR=0.0.0.0:8080
+    volumes:
+      - alertmanager_bot_data:/data
+    ports:
+      - "8081:8080"
+    networks:
+      - rtb-network
+    restart: unless-stopped
+    depends_on:
+      - alertmanager
+
+  # Grafana - визуализация (опционально)
+  grafana:
+    image: grafana/grafana:latest
+    container_name: rtb-grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_INSTALL_PLUGINS=grafana-clickhouse-datasource
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - rtb-network
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+      - clickhouse

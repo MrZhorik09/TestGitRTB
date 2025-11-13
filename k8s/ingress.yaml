@@ -1,0 +1,104 @@
+# Ingress для доступа к RTB Exchange через домен motex-rtb.ru
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rtb-exchange-ingress
+  namespace: rtb-exchange
+  annotations:
+    kubernetes.io/ingress.class: "nginx"
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+spec:
+  rules:
+  - host: motex-rtb.ru
+    http:
+      paths:
+      # RTB Bid Endpoint
+      - path: /bid
+        pathType: Prefix
+        backend:
+          service:
+            name: rtb-exchange-service
+            port:
+              number: 8080
+      # RTB Exchange API
+      - path: /rtb
+        pathType: Prefix
+        backend:
+          service:
+            name: rtb-exchange-service
+            port:
+              number: 8080
+      # DSP Management API
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: rtb-exchange-service
+            port:
+              number: 8080
+      # Health & Metrics
+      - path: /health
+        pathType: Prefix
+        backend:
+          service:
+            name: rtb-exchange-service
+            port:
+              number: 8080
+      - path: /metrics
+        pathType: Prefix
+        backend:
+          service:
+            name: rtb-exchange-service
+            port:
+              number: 8080
+      - path: /debug
+        pathType: Prefix
+        backend:
+          service:
+            name: rtb-exchange-service
+            port:
+              number: 8080
+---
+# Ingress для Prometheus
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: prometheus-ingress
+  namespace: rtb-exchange
+  annotations:
+    kubernetes.io/ingress.class: "nginx"
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+spec:
+  rules:
+  - host: prometheus.motex-rtb.ru
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: prometheus-service
+            port:
+              number: 9090
+---
+# Ingress для Alertmanager
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: alertmanager-ingress
+  namespace: rtb-exchange
+  annotations:
+    kubernetes.io/ingress.class: "nginx"
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+spec:
+  rules:
+  - host: alertmanager.motex-rtb.ru
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: alertmanager-service
+            port:
+              number: 9093

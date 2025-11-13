@@ -1,0 +1,19 @@
+FROM python:3.9-slim
+
+WORKDIR /app
+
+# Установка зависимостей
+COPY requirements-dsp-manager.txt .
+RUN pip install --no-cache-dir -r requirements-dsp-manager.txt
+
+# Копирование приложения
+COPY dsp-manager-api.py .
+
+# Создание директорий
+RUN mkdir -p dsp-configs
+
+# Открытие порта
+EXPOSE 5000
+
+# Запуск приложения
+CMD ["python", "dsp-manager-api.py"]

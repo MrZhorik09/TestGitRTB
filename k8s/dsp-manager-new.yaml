@@ -1,0 +1,100 @@
+# DSP Manager - Динамический менеджер DSP с веб-интерфейсом
+# Drag & Drop загрузка YAML файлов для добавления новых DSP
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dsp-manager
+  namespace: rtb-exchange
+  labels:
+    app: dsp-manager
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dsp-manager
+  template:
+    metadata:
+      labels:
+        app: dsp-manager
+    spec:
+      containers:
+      - name: dsp-manager
+        image: python:3.9-slim
+        ports:
+        - containerPort: 5000
+          name: http
+        env:
+        - name: CLICKHOUSE_URL
+          value: "https://c-c9q6hhq1nmkdkquusg49.rw.mdb.yandexcloud.net:8443"
+        - name: CLICKHOUSE_DB
+          value: "rtb"
+        - name: CLICKHOUSE_USER
+          value: "admin"
+        - name: CLICKHOUSE_PASSWORD
+          value: "12345678"
+        command:
+          - sh
+          - -c
+          - |
+            pip install Flask flask-cors PyYAML requests urllib3 &&
+            python /app/dsp-manager-api.py
+        volumeMounts:
+        - name: app
+          mountPath: /app
+        - name: dsp-configs
+          mountPath: /app/dsp-configs
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 5000
+          initialDelaySeconds: 60
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 5000
+          initialDelaySeconds: 30
+          periodSeconds: 5
+      volumes:
+      - name: app
+        configMap:
+          name: dsp-manager-app
+      - name: dsp-configs
+        persistentVolumeClaim:
+          claimName: dsp-configs-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dsp-manager-service
+  namespace: rtb-exchange
+  labels:
+    app: dsp-manager
+spec:
+  selector:
+    app: dsp-manager
+  ports:
+  - name: http
+    port: 5000
+    targetPort: 5000
+  type: ClusterIP
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dsp-configs-pvc
+  namespace: rtb-exchange
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

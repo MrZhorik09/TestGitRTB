@@ -1,0 +1,145 @@
+# Deployment для RTB Exchange приложения
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rtb-exchange
+  namespace: rtb-exchange
+  labels:
+    app: rtb-exchange
+    component: api
+spec:
+  replicas: 3  # Горизонтальное масштабирование
+  selector:
+    matchLabels:
+      app: rtb-exchange
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: rtb-exchange
+        version: v1
+    spec:
+      containers:
+      - name: rtb-exchange
+        image: cr.yandex/crpgpbj4a6bhtmrthomg/rtb-exchange:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        env:
+        - name: CONFIG_PATH
+          value: "/etc/rtb-exchange/config.yaml"
+        - name: CLICKHOUSE_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: rtb-exchange-config
+              key: CLICKHOUSE_HOST
+        - name: CLICKHOUSE_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: rtb-exchange-config
+              key: CLICKHOUSE_PORT
+        - name: CLICKHOUSE_USER
+          valueFrom:
+            secretKeyRef:
+              name: rtb-secrets
+              key: CLICKHOUSE_USER
+        - name: CLICKHOUSE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: rtb-secrets
+              key: CLICKHOUSE_PASSWORD
+        - name: CLICKHOUSE_DATABASE
+          valueFrom:
+            configMapKeyRef:
+              name: rtb-exchange-config
+              key: CLICKHOUSE_DATABASE
+        - name: REDIS_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: rtb-exchange-config
+              key: REDIS_HOST
+        - name: REDIS_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: rtb-exchange-config
+              key: REDIS_PORT
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        # livenessProbe:
+        #   httpGet:
+        #     path: /health
+        #     port: 8080
+        #   initialDelaySeconds: 30
+        #   periodSeconds: 10
+        #   timeoutSeconds: 5
+        #   failureThreshold: 3
+        # readinessProbe:
+        #   httpGet:
+        #     path: /health
+        #     port: 8080
+        #   initialDelaySeconds: 10
+        #   periodSeconds: 5
+        #   timeoutSeconds: 3
+        #   failureThreshold: 3
+        volumeMounts:
+        - name: config
+          mountPath: /etc/rtb-exchange
+          readOnly: true
+      volumes:
+      - name: config
+        configMap:
+          name: rtb-config-file
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rtb-exchange-service
+  namespace: rtb-exchange
+  labels:
+    app: rtb-exchange
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8080
+    targetPort: 8080
+    protocol: TCP
+    name: http
+  selector:
+    app: rtb-exchange
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: rtb-exchange-hpa
+  namespace: rtb-exchange
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: rtb-exchange
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80

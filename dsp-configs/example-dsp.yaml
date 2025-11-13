@@ -1,0 +1,74 @@
+# Пример конфигурации одного DSP в YAML формате (расширенная версия)
+# Просто положите этот файл в папку dsp-configs/, и он автоматически загрузится
+
+id: "dsp-example-001"
+name: "Example DSP"
+endpoint: "https://dsp.example.com/bid"
+
+# Основные параметры
+timeout_ms: 100
+status: "active"  # active, paused, disabled
+priority: 100     # Чем выше, тем приоритетнее (0-100)
+qps: 1000        # Максимум запросов в секунду
+tags:
+  - "premium"
+  - "display"
+description: "Premium display advertising DSP"
+
+# Аутентификация
+auth:
+  api_key: "pk_example_dsp_2024_abc123xyz"
+  auth_token: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+  secret: "secret_example_dsp_key_2024"
+  auth_type: "bearer"  # bearer, basic, api_key, custom
+
+# География и таргетинг
+geo_targeting:
+  allowed_countries:
+    - "RU"  # Россия
+    - "US"  # США
+    - "GB"  # Великобритания
+    - "DE"  # Германия
+  blocked_countries:
+    - "KP"  # Северная Корея
+  allowed_regions:
+    - "RU-MOW"  # Москва
+    - "RU-SPE"  # Санкт-Петербург
+  device_types:
+    - "desktop"
+    - "mobile"
+    - "tablet"
+  connection_types:
+    - "wifi"
+    - "cellular"
+
+# Финансовые параметры
+financial:
+  floor_price: 0.05      # Минимальная цена за показ (USD)
+  revenue_share: 0.80    # Доля выручки (80% для DSP, 20% для SSP)
+  currency: "USD"        # USD, RUB, EUR
+  payment_terms: "net30" # net15, net30, net60
+  billing_type: "cpm"    # cpm, cpc, cpa
+
+# Лимиты и ограничения
+limits:
+  daily_budget: 10000.0       # Дневной бюджет в USD
+  max_qps: 1000               # Максимум запросов в секунду
+  max_concurrent: 100         # Максимум одновременных запросов
+  rate_limit:
+    window_seconds: 60        # Окно для rate limit
+    max_requests: 50000       # Максимум запросов в окне
+  retry_config:
+    max_retries: 3            # Максимум повторов при ошибке
+    retry_delay_ms: 100       # Задержка между повторами
+    backoff_multiplier: 2.0   # Множитель для exponential backoff
+
+# Дополнительные настройки
+advanced:
+  support_video: true
+  support_native: true
+  support_banner: true
+  min_bid: 0.01
+  max_bid: 100.0
+  use_compression: true
+  connection_pool_size: 50

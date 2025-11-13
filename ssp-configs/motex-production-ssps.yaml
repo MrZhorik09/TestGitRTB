@@ -1,0 +1,170 @@
+# Production SSP конфигурация для домена motex-rtb.ru
+# Реальные SSP партнеры
+
+ssps:
+  # Premium Publishers
+  - id: "ssp-premium-pub-001"
+    name: "Premium News Network"
+    domain: "news.example.com"
+    api_key: "pk_premium_news_2024"
+    revenue_share: 0.75
+    status: "active"
+    priority: 100
+    qps: 5000
+    tags:
+      - "premium"
+      - "news"
+      - "desktop"
+    description: "Top tier news publishers network"
+    contact_email: "ads@news.example.com"
+    contact_phone: "+7-495-123-4567"
+
+  - id: "ssp-video-network-001"
+    name: "Video Publishers Alliance"
+    domain: "video.example.com"
+    api_key: "pk_video_alliance_2024"
+    revenue_share: 0.70
+    status: "active"
+    priority: 95
+    qps: 4000
+    tags:
+      - "premium"
+      - "video"
+      - "streaming"
+    description: "Premium video streaming publishers"
+    contact_email: "partners@video.example.com"
+    contact_phone: "+7-495-234-5678"
+
+  - id: "ssp-mobile-apps-001"
+    name: "Mobile Apps Collective"
+    domain: "mobileapps.example.com"
+    api_key: "pk_mobile_apps_2024"
+    revenue_share: 0.68
+    status: "active"
+    priority: 90
+    qps: 3500
+    tags:
+      - "mobile"
+      - "apps"
+      - "gaming"
+    description: "Top mobile apps inventory"
+    contact_email: "monetization@mobileapps.example.com"
+    contact_phone: "+7-495-345-6789"
+
+  # Russian Publishers
+  - id: "ssp-russian-media-001"
+    name: "Russian Media Network"
+    domain: "rusmedia.ru"
+    api_key: "pk_russian_media_2024"
+    revenue_share: 0.72
+    status: "active"
+    priority: 92
+    qps: 3800
+    tags:
+      - "russia"
+      - "news"
+      - "regional"
+    description: "Leading Russian media publishers"
+    contact_email: "reklama@rusmedia.ru"
+    contact_phone: "+7-495-456-7890"
+
+  - id: "ssp-sports-ru-001"
+    name: "Sports Publishers RU"
+    domain: "sports.ru"
+    api_key: "pk_sports_ru_2024"
+    revenue_share: 0.70
+    status: "active"
+    priority: 85
+    qps: 3000
+    tags:
+      - "russia"
+      - "sports"
+      - "live"
+    description: "Russian sports publishers network"
+    contact_email: "ads@sports.ru"
+    contact_phone: "+7-495-567-8901"
+
+  # E-commerce Publishers
+  - id: "ssp-ecommerce-001"
+    name: "E-commerce Sites Network"
+    domain: "shops.example.com"
+    api_key: "pk_ecommerce_2024"
+    revenue_share: 0.65
+    status: "active"
+    priority: 80
+    qps: 2500
+    tags:
+      - "ecommerce"
+      - "shopping"
+      - "retail"
+    description: "E-commerce and shopping sites"
+    contact_email: "advertising@shops.example.com"
+    contact_phone: "+7-495-678-9012"
+
+  # Entertainment & Lifestyle
+  - id: "ssp-lifestyle-001"
+    name: "Lifestyle Publishers"
+    domain: "lifestyle.example.com"
+    api_key: "pk_lifestyle_2024"
+    revenue_share: 0.68
+    status: "active"
+    priority: 75
+    qps: 2200
+    tags:
+      - "lifestyle"
+      - "entertainment"
+      - "fashion"
+    description: "Lifestyle and entertainment publishers"
+    contact_email: "partners@lifestyle.example.com"
+    contact_phone: "+7-495-789-0123"
+
+  # Tech Publishers
+  - id: "ssp-tech-blogs-001"
+    name: "Tech Blogs Network"
+    domain: "techblogs.example.com"
+    api_key: "pk_tech_blogs_2024"
+    revenue_share: 0.70
+    status: "active"
+    priority: 78
+    qps: 2000
+    tags:
+      - "tech"
+      - "blogs"
+      - "reviews"
+    description: "Technology blogs and review sites"
+    contact_email: "monetize@techblogs.example.com"
+    contact_phone: "+7-495-890-1234"
+
+  # Regional Publishers
+  - id: "ssp-regional-001"
+    name: "Regional Publishers Alliance"
+    domain: "regional.example.ru"
+    api_key: "pk_regional_2024"
+    revenue_share: 0.65
+    status: "active"
+    priority: 70
+    qps: 1800
+    tags:
+      - "regional"
+      - "local"
+      - "news"
+    description: "Regional and local publishers"
+    contact_email: "ads@regional.example.ru"
+    contact_phone: "+7-495-901-2345"
+
+  # Gaming Publishers
+  - id: "ssp-gaming-portals-001"
+    name: "Gaming Portals Network"
+    domain: "gaming.example.com"
+    api_key: "pk_gaming_portals_2024"
+    revenue_share: 0.68
+    status: "active"
+    priority: 73
+    qps: 1900
+    tags:
+      - "gaming"
+      - "esports"
+      - "community"
+    description: "Gaming portals and esports sites"
+    contact_email: "sales@gaming.example.com"
+    contact_phone: "+7-495-012-3456"

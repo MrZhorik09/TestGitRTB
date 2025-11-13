@@ -1,0 +1,8 @@
+# Namespace для RTB Exchange в Kubernetes
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rtb-exchange
+  labels:
+    name: rtb-exchange
+    environment: production

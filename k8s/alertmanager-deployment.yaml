@@ -1,0 +1,167 @@
+# Alertmanager Deployment для домена motex-rtb.ru
+# Управление алертами от Prometheus с отправкой в Telegram
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: rtb-exchange
+data:
+  alertmanager.yml: |
+    global:
+      resolve_timeout: 10s
+
+    # Маршрутизация алертов
+    route:
+      receiver: 'telegram-default'
+      group_by: ['alertname', 'cluster', 'severity']
+      group_wait: 10s
+      group_interval: 10s
+      repeat_interval: 4h
+
+      routes:
+        # Критичные алерты - в Telegram немедленно
+        - match:
+            severity: critical
+          receiver: 'telegram-critical'
+          group_wait: 5s
+          repeat_interval: 30m
+          continue: true
+
+        # Warning алерты
+        - match:
+            severity: warning
+          receiver: 'telegram-warning'
+          repeat_interval: 2h
+
+        # DSP алерты
+        - match:
+            component: dsp
+          receiver: 'telegram-dsp'
+          group_by: ['alertname', 'dsp_name']
+          repeat_interval: 1h
+
+    # Получатели уведомлений
+    receivers:
+      # Telegram - основной канал
+      - name: 'telegram-default'
+        webhook_configs:
+          - url: 'http://telegram-webhook-service:8080/alert'
+            send_resolved: true
+            http_config:
+              follow_redirects: true
+
+      # Telegram - критические алерты
+      - name: 'telegram-critical'
+        webhook_configs:
+          - url: 'http://telegram-webhook-service:8080/alert'
+            send_resolved: true
+            http_config:
+              follow_redirects: true
+
+      # Telegram - предупреждения
+      - name: 'telegram-warning'
+        webhook_configs:
+          - url: 'http://telegram-webhook-service:8080/alert'
+            send_resolved: true
+
+      # Telegram - DSP алерты
+      - name: 'telegram-dsp'
+        webhook_configs:
+          - url: 'http://telegram-webhook-service:8080/alert'
+            send_resolved: true
+
+    # Правила подавления
+    inhibit_rules:
+      - source_match:
+          severity: 'critical'
+        target_match:
+          severity: 'warning'
+        equal: ['alertname', 'cluster']
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertmanager
+  namespace: rtb-exchange
+  labels:
+    app: alertmanager
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: alertmanager
+  template:
+    metadata:
+      labels:
+        app: alertmanager
+    spec:
+      containers:
+      - name: alertmanager
+        image: prom/alertmanager:v0.27.0
+        args:
+          - '--config.file=/etc/alertmanager/alertmanager.yml'
+          - '--storage.path=/alertmanager'
+          - '--web.external-url=https://alerts.motex-rtb.ru'
+        ports:
+        - containerPort: 9093
+          name: http
+        volumeMounts:
+        - name: config
+          mountPath: /etc/alertmanager
+        - name: storage
+          mountPath: /alertmanager
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "200m"
+        livenessProbe:
+          httpGet:
+            path: /-/healthy
+            port: 9093
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /-/ready
+            port: 9093
+          initialDelaySeconds: 5
+          periodSeconds: 5
+      volumes:
+      - name: config
+        configMap:
+          name: alertmanager-config
+      - name: storage
+        persistentVolumeClaim:
+          claimName: alertmanager-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager-service
+  namespace: rtb-exchange
+  labels:
+    app: alertmanager
+spec:
+  selector:
+    app: alertmanager
+  ports:
+  - name: http
+    port: 9093
+    targetPort: 9093
+  type: ClusterIP
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alertmanager-pvc
+  namespace: rtb-exchange
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi

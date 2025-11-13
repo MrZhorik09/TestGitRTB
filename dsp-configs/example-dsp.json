@@ -1,0 +1,11 @@
+{
+  "id": "dsp-json-example-001",
+  "name": "JSON Example DSP",
+  "endpoint": "https://json-dsp.example.com/bid",
+  "timeout_ms": 100,
+  "status": "active",
+  "priority": 95,
+  "qps": 1200,
+  "tags": ["display", "banner"],
+  "description": "Example DSP configured via JSON file"
+}

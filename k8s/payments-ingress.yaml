@@ -1,0 +1,142 @@
+# ============================================================
+# Ingress для payments-service
+# ============================================================
+# ВАЖНО: ResultURL должен быть доступен из интернета
+# для callbacks от Robokassa
+# ============================================================
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: payments-ingress
+  namespace: rtb-exchange
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+
+    # Rate limiting для защиты от DDoS
+    nginx.ingress.kubernetes.io/limit-rps: "100"
+    nginx.ingress.kubernetes.io/limit-connections: "10"
+
+    # CORS (если нужно для frontend)
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "*"
+
+    # Timeout для длинных запросов
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+
+    # Client body size для больших payload
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+spec:
+  tls:
+  - hosts:
+    - demo.rtb-exchange.ru
+    secretName: payments-tls
+
+  rules:
+  # ============================================================
+  # Основной домен
+  # ============================================================
+  - host: demo.rtb-exchange.ru
+    http:
+      paths:
+
+      # ResultURL от Robokassa (критичный endpoint!)
+      - path: /api/payments/robokassa/result
+        pathType: Prefix
+        backend:
+          service:
+            name: payments-service
+            port:
+              number: 8080
+
+      # Генерация платежной ссылки
+      - path: /api/payments/robokassa/init
+        pathType: Prefix
+        backend:
+          service:
+            name: payments-service
+            port:
+              number: 8080
+
+      # Success/Fail страницы
+      - path: /pay/success
+        pathType: Prefix
+        backend:
+          service:
+            name: payments-service
+            port:
+              number: 8080
+
+      - path: /pay/fail
+        pathType: Prefix
+        backend:
+          service:
+            name: payments-service
+            port:
+              number: 8080
+
+      # Invoice API
+      - path: /api/invoices
+        pathType: Prefix
+        backend:
+          service:
+            name: payments-service
+            port:
+              number: 8080
+
+      # Health check
+      - path: /health
+        pathType: Prefix
+        backend:
+          service:
+            name: payments-service
+            port:
+              number: 8080
+
+---
+# ============================================================
+# Альтернатива: использование nip.io для тестирования
+# ============================================================
+# Если нет домена, можно использовать nip.io
+# Замените <EXTERNAL_IP> на IP вашего LoadBalancer
+# ============================================================
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: payments-ingress-nip
+  namespace: rtb-exchange
+  annotations:
+    kubernetes.io/ingress.class: nginx
+spec:
+  rules:
+  - host: payments.158.160.XX.XX.nip.io  # Замените на ваш IP
+    http:
+      paths:
+      - path: /api/payments/robokassa/result
+        pathType: Prefix
+        backend:
+          service:
+            name: payments-service
+            port:
+              number: 8080
+
+      - path: /api/payments/robokassa/init
+        pathType: Prefix
+        backend:
+          service:
+            name: payments-service
+            port:
+              number: 8080
+
+      - path: /pay
+        pathType: Prefix
+        backend:
+          service:
+            name: payments-service
+            port:
+              number: 8080

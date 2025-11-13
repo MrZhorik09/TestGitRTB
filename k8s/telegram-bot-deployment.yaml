@@ -1,0 +1,143 @@
+# Telegram Bot для Alertmanager
+# Получает алерты от Prometheus/Alertmanager и отправляет в Telegram
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: telegram-bot-config
+  namespace: rtb-exchange
+data:
+  config.yaml: |
+    telegram:
+      # Токен бота (получить через @BotFather)
+      bot_token: "YOUR_BOT_TOKEN_HERE"
+      # Chat ID для алертов
+      chat_id: "-1002821756312"
+      # Шаблон сообщений
+      template: |
+        🚨 *{{ .Status | toUpper }}*{{ if eq .Status "firing" }}🔥{{ end }}
+
+        *Alert:* {{ .GroupLabels.alertname }}
+        *Severity:* {{ .CommonLabels.severity }}
+        {{ if .CommonLabels.component }}*Component:* {{ .CommonLabels.component }}{{ end }}
+
+        *Description:* {{ .CommonAnnotations.description }}
+
+        *Time:* {{ .StartsAt.Format "2006-01-02 15:04:05" }}
+
+        {{ if .CommonAnnotations.summary }}📝 {{ .CommonAnnotations.summary }}{{ end }}
+
+    # Каналы для разных типов алертов
+    channels:
+      default:
+        chat_id: "-1002821756312"
+      critical:
+        chat_id: "-1002821756312"
+      dsp:
+        chat_id: "-1002821756312"
+
+    webhook:
+      listen_address: "0.0.0.0:8080"
+      timeout: "10s"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertmanager-bot
+  namespace: rtb-exchange
+  labels:
+    app: alertmanager-bot
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: alertmanager-bot
+  template:
+    metadata:
+      labels:
+        app: alertmanager-bot
+    spec:
+      containers:
+      - name: alertmanager-bot
+        image: metalmatze/alertmanager-bot:0.4.3
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: ALERTMANAGER_URL
+          value: "http://alertmanager-service:9093"
+        - name: BOLT_PATH
+          value: "/data/bot.db"
+        - name: STORE
+          value: "bolt"
+        - name: TELEGRAM_ADMIN
+          value: "123456789"
+        - name: TELEGRAM_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: telegram-bot-secret
+              key: token
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "50m"
+          limits:
+            memory: "128Mi"
+            cpu: "100m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: alertmanager-bot-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager-bot-service
+  namespace: rtb-exchange
+  labels:
+    app: alertmanager-bot
+spec:
+  selector:
+    app: alertmanager-bot
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+  type: ClusterIP
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alertmanager-bot-pvc
+  namespace: rtb-exchange
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: telegram-bot-secret
+  namespace: rtb-exchange
+type: Opaque
+stringData:
+  # Замените на реальный токен от @BotFather
+  token: "YOUR_BOT_TOKEN_HERE"

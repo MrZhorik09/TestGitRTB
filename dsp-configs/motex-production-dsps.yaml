@@ -1,0 +1,379 @@
+# Production DSP конфигурация для домена motex-rtb.ru
+# Реальные DSP партнеры
+
+dsps:
+  # Google Ad Exchange
+  - id: "dsp-google-adx-001"
+    name: "Google AdX"
+    endpoint: "https://googleads.g.doubleclick.net/pagead/ads"
+    timeout_ms: 150
+    status: "active"
+    priority: 100
+    qps: 5000
+    tags:
+      - "premium"
+      - "tier1"
+      - "display"
+      - "video"
+    description: "Google Ad Exchange - Premium tier DSP"
+    auth:
+      api_key: "GOOGLE_ADX_API_KEY"
+      auth_type: "oauth2"
+    geo_targeting:
+      allowed_countries: ["RU", "US", "GB", "DE", "FR", "CA", "AU"]
+      device_types: ["desktop", "mobile", "tablet", "ctv"]
+    financial:
+      floor_price: 0.10
+      revenue_share: 0.85
+      currency: "USD"
+      billing_type: "cpm"
+    limits:
+      daily_budget: 50000.0
+      max_qps: 5000
+      max_concurrent: 500
+      retry_config:
+        max_retries: 2
+        retry_delay_ms: 50
+        backoff_multiplier: 1.5
+
+  # AppNexus (Xandr)
+  - id: "dsp-xandr-001"
+    name: "Xandr (AppNexus)"
+    endpoint: "https://ib.adnxs.com/openrtb2"
+    timeout_ms: 120
+    status: "active"
+    priority: 95
+    qps: 4000
+    tags:
+      - "premium"
+      - "tier1"
+      - "programmatic"
+    description: "Xandr Programmatic Platform"
+    auth:
+      api_key: "XANDR_API_KEY"
+      auth_type: "bearer"
+    geo_targeting:
+      allowed_countries: ["US", "GB", "DE", "FR", "CA", "AU", "RU"]
+      device_types: ["desktop", "mobile", "tablet", "ctv"]
+    financial:
+      floor_price: 0.08
+      revenue_share: 0.83
+      currency: "USD"
+      billing_type: "cpm"
+    limits:
+      daily_budget: 40000.0
+      max_qps: 4000
+      max_concurrent: 400
+      retry_config:
+        max_retries: 3
+        retry_delay_ms: 100
+        backoff_multiplier: 2.0
+
+  # The Trade Desk
+  - id: "dsp-tradedesk-001"
+    name: "The Trade Desk"
+    endpoint: "https://api.thetradedesk.com/rtb/bid"
+    timeout_ms: 130
+    status: "active"
+    priority: 90
+    qps: 3500
+    tags:
+      - "premium"
+      - "tier1"
+      - "programmatic"
+    description: "The Trade Desk DSP Platform"
+    auth:
+      api_key: "TTD_API_KEY"
+      auth_token: "TTD_AUTH_TOKEN"
+      auth_type: "bearer"
+    geo_targeting:
+      allowed_countries: ["US", "GB", "DE", "FR", "CA", "JP", "AU"]
+      device_types: ["desktop", "mobile", "tablet", "ctv"]
+    financial:
+      floor_price: 0.12
+      revenue_share: 0.84
+      currency: "USD"
+      billing_type: "cpm"
+    limits:
+      daily_budget: 45000.0
+      max_qps: 3500
+      max_concurrent: 350
+      retry_config:
+        max_retries: 2
+        retry_delay_ms: 80
+        backoff_multiplier: 1.8
+    advanced:
+      support_video: true
+      support_native: true
+      support_banner: true
+      min_bid: 0.05
+      max_bid: 150.0
+
+  # MediaMath
+  - id: "dsp-mediamath-001"
+    name: "MediaMath"
+    endpoint: "https://rtb.mediamath.com/rtb/bid"
+    timeout_ms: 125
+    status: "active"
+    priority: 85
+    qps: 3000
+    tags:
+      - "tier1"
+      - "programmatic"
+    description: "MediaMath Programmatic Marketing"
+    auth:
+      api_key: "MEDIAMATH_API_KEY"
+      auth_type: "api_key"
+    geo_targeting:
+      allowed_countries: ["US", "GB", "DE", "FR", "CA", "RU"]
+      device_types: ["desktop", "mobile", "tablet"]
+    financial:
+      floor_price: 0.07
+      revenue_share: 0.81
+      currency: "USD"
+      billing_type: "cpm"
+    limits:
+      daily_budget: 35000.0
+      max_qps: 3000
+      max_concurrent: 300
+
+  # Amazon Advertising
+  - id: "dsp-amazon-001"
+    name: "Amazon DSP"
+    endpoint: "https://ads.amazon.com/rtb/bid"
+    timeout_ms: 140
+    status: "active"
+    priority: 88
+    qps: 3200
+    tags:
+      - "premium"
+      - "tier1"
+      - "ecommerce"
+    description: "Amazon Advertising Platform"
+    auth:
+      api_key: "AMAZON_DSP_API_KEY"
+      auth_token: "AMAZON_ACCESS_TOKEN"
+      auth_type: "oauth2"
+    geo_targeting:
+      allowed_countries: ["US", "GB", "DE", "FR", "JP", "CA", "AU"]
+      device_types: ["desktop", "mobile", "tablet", "ctv"]
+    financial:
+      floor_price: 0.09
+      revenue_share: 0.82
+      currency: "USD"
+      billing_type: "cpm"
+    limits:
+      daily_budget: 42000.0
+      max_qps: 3200
+      max_concurrent: 320
+      retry_config:
+        max_retries: 3
+        retry_delay_ms: 120
+        backoff_multiplier: 2.0
+
+  # Criteo
+  - id: "dsp-criteo-001"
+    name: "Criteo"
+    endpoint: "https://bidder.criteo.com/rtb/bid"
+    timeout_ms: 110
+    status: "active"
+    priority: 80
+    qps: 2500
+    tags:
+      - "tier1"
+      - "retargeting"
+      - "performance"
+    description: "Criteo Performance Marketing"
+    auth:
+      api_key: "CRITEO_API_KEY"
+      secret: "CRITEO_SECRET"
+      auth_type: "custom"
+    geo_targeting:
+      allowed_countries: ["RU", "US", "GB", "DE", "FR", "ES", "IT"]
+      device_types: ["desktop", "mobile", "tablet"]
+    financial:
+      floor_price: 0.05
+      revenue_share: 0.78
+      currency: "USD"
+      billing_type: "cpc"
+    limits:
+      daily_budget: 28000.0
+      max_qps: 2500
+      max_concurrent: 250
+
+  # Verizon Media (Yahoo)
+  - id: "dsp-verizon-001"
+    name: "Verizon Media DSP"
+    endpoint: "https://bidder.verizonmedia.com/bid"
+    timeout_ms: 115
+    status: "active"
+    priority: 75
+    qps: 2000
+    tags:
+      - "tier1"
+      - "display"
+      - "native"
+    description: "Verizon Media Native & Display"
+
+  # AdColony
+  - id: "dsp-adcolony-001"
+    name: "AdColony"
+    endpoint: "https://rtb.adcolony.com/bid"
+    timeout_ms: 105
+    status: "active"
+    priority: 70
+    qps: 1800
+    tags:
+      - "tier2"
+      - "mobile"
+      - "video"
+    description: "AdColony Mobile Video Advertising"
+
+  # Unity Ads
+  - id: "dsp-unity-001"
+    name: "Unity Ads"
+    endpoint: "https://auction.unityads.unity3d.com/bid"
+    timeout_ms: 100
+    status: "active"
+    priority: 65
+    qps: 1500
+    tags:
+      - "tier2"
+      - "mobile"
+      - "gaming"
+    description: "Unity Ads for Gaming Apps"
+
+  # ironSource
+  - id: "dsp-ironsource-001"
+    name: "ironSource"
+    endpoint: "https://ad.api.ironsrc.com/bid"
+    timeout_ms: 105
+    status: "active"
+    priority: 60
+    qps: 1500
+    tags:
+      - "tier2"
+      - "mobile"
+      - "gaming"
+    description: "ironSource Mobile Monetization"
+
+  # Smaato
+  - id: "dsp-smaato-001"
+    name: "Smaato"
+    endpoint: "https://rtb.smaato.net/bid"
+    timeout_ms: 110
+    status: "active"
+    priority: 55
+    qps: 1200
+    tags:
+      - "tier2"
+      - "mobile"
+      - "display"
+    description: "Smaato Mobile Advertising"
+
+  # PubMatic
+  - id: "dsp-pubmatic-001"
+    name: "PubMatic"
+    endpoint: "https://rtb.pubmatic.com/bid"
+    timeout_ms: 115
+    status: "active"
+    priority: 50
+    qps: 1000
+    tags:
+      - "tier2"
+      - "programmatic"
+    description: "PubMatic SSP & DSP Platform"
+
+  # Yandex Direct
+  - id: "dsp-yandex-001"
+    name: "Yandex Direct"
+    endpoint: "https://an.yandex.ru/rtb/bid"
+    timeout_ms: 120
+    status: "active"
+    priority: 92
+    qps: 3500
+    tags:
+      - "tier1"
+      - "russia"
+      - "display"
+      - "search"
+    description: "Yandex Direct Advertising Network"
+    auth:
+      api_key: "YANDEX_DIRECT_API_KEY"
+      auth_token: "YANDEX_OAUTH_TOKEN"
+      auth_type: "bearer"
+    geo_targeting:
+      allowed_countries: ["RU", "BY", "KZ", "UA", "UZ", "AM", "GE"]
+      allowed_regions: ["RU-MOW", "RU-SPE", "RU-SVE", "RU-KDA"]
+      device_types: ["desktop", "mobile", "tablet"]
+    financial:
+      floor_price: 0.03
+      revenue_share: 0.82
+      currency: "RUB"
+      billing_type: "cpm"
+    limits:
+      daily_budget: 3000000.0
+      max_qps: 3500
+      max_concurrent: 350
+
+  # MyTarget (VK Ads)
+  - id: "dsp-mytarget-001"
+    name: "myTarget"
+    endpoint: "https://ad.mail.ru/rtb/bid"
+    timeout_ms: 115
+    status: "active"
+    priority: 87
+    qps: 2800
+    tags:
+      - "tier1"
+      - "russia"
+      - "social"
+      - "display"
+    description: "myTarget (Mail.ru Group) Advertising"
+    auth:
+      api_key: "MYTARGET_API_KEY"
+      auth_token: "MYTARGET_ACCESS_TOKEN"
+      auth_type: "bearer"
+    geo_targeting:
+      allowed_countries: ["RU", "BY", "KZ", "UA", "UZ"]
+      allowed_regions: ["RU-MOW", "RU-SPE", "RU-SVE", "RU-KDA", "RU-ROS"]
+      device_types: ["desktop", "mobile", "tablet"]
+    financial:
+      floor_price: 0.02
+      revenue_share: 0.80
+      currency: "RUB"
+      billing_type: "cpm"
+    limits:
+      daily_budget: 2500000.0
+      max_qps: 2800
+      max_concurrent: 280
+
+  # Ритейл Ракета (Сбер)
+  - id: "dsp-retailrocket-001"
+    name: "Retail Rocket"
+    endpoint: "https://api.retailrocket.ru/rtb/bid"
+    timeout_ms: 110
+    status: "active"
+    priority: 78
+    qps: 2000
+    tags:
+      - "tier2"
+      - "russia"
+      - "retail"
+      - "recommendations"
+    description: "Retail Rocket Personalization Platform"
+    auth:
+      api_key: "RETAILROCKET_API_KEY"
+      auth_type: "api_key"
+    geo_targeting:
+      allowed_countries: ["RU", "BY", "KZ"]
+      device_types: ["desktop", "mobile"]
+    financial:
+      floor_price: 0.01
+      revenue_share: 0.75
+      currency: "RUB"
+      billing_type: "cpm"
+    limits:
+      daily_budget: 1500000.0
+      max_qps: 2000
+      max_concurrent: 200

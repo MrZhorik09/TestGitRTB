@@ -1,0 +1,143 @@
+# DSP Manager Deployment для домена motex-rtb.ru
+# Динамический менеджер DSP конфигураций с веб-интерфейсом
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dsp-manager-config
+  namespace: rtb-exchange
+data:
+  clickhouse_url: "https://c-c9q6hhq1nmkdkquusg49.rw.mdb.yandexcloud.net:8443"
+  clickhouse_db: "rtb"
+  clickhouse_user: "admin"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: dsp-manager-secret
+  namespace: rtb-exchange
+type: Opaque
+stringData:
+  clickhouse_password: "12345678"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dsp-manager-app
+  namespace: rtb-exchange
+data:
+  dsp-manager-api.py: |
+    # Вставьте сюда содержимое файла dsp-manager-api.py
+    # (файл уже создан локально)
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dsp-manager
+  namespace: rtb-exchange
+  labels:
+    app: dsp-manager
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dsp-manager
+  template:
+    metadata:
+      labels:
+        app: dsp-manager
+    spec:
+      containers:
+      - name: dsp-manager
+        image: python:3.9-slim
+        ports:
+        - containerPort: 5000
+          name: http
+        env:
+        - name: CLICKHOUSE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: dsp-manager-config
+              key: clickhouse_url
+        - name: CLICKHOUSE_DB
+          valueFrom:
+            configMapKeyRef:
+              name: dsp-manager-config
+              key: clickhouse_db
+        - name: CLICKHOUSE_USER
+          valueFrom:
+            configMapKeyRef:
+              name: dsp-manager-config
+              key: clickhouse_user
+        - name: CLICKHOUSE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: dsp-manager-secret
+              key: clickhouse_password
+        - name: FLASK_APP
+          value: "dsp-manager-api.py"
+        command:
+          - sh
+          - -c
+          - |
+            pip install Flask flask-cors PyYAML requests urllib3 &&
+            python /app/dsp-manager-api.py
+        volumeMounts:
+        - name: app
+          mountPath: /app
+        - name: dsp-configs
+          mountPath: /app/dsp-configs
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 5000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 5000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+      volumes:
+      - name: app
+        configMap:
+          name: dsp-manager-app
+      - name: dsp-configs
+        persistentVolumeClaim:
+          claimName: dsp-configs-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dsp-manager-service
+  namespace: rtb-exchange
+  labels:
+    app: dsp-manager
+spec:
+  selector:
+    app: dsp-manager
+  ports:
+  - name: http
+    port: 5000
+    targetPort: 5000
+  type: ClusterIP
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dsp-configs-pvc
+  namespace: rtb-exchange
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

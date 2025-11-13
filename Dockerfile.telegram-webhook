@@ -1,0 +1,15 @@
+FROM python:3.9-slim
+
+WORKDIR /app
+
+# Установка зависимостей
+RUN pip install --no-cache-dir Flask requests
+
+# Копирование приложения
+COPY telegram-webhook.py /app/
+
+# Порт
+EXPOSE 8080
+
+# Запуск
+CMD ["python", "telegram-webhook.py"]

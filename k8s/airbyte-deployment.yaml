@@ -1,0 +1,356 @@
+# Airbyte PostgreSQL Database
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: airbyte-db
+  namespace: rtb-exchange
+  labels:
+    app: airbyte-db
+spec:
+  serviceName: airbyte-db-service
+  replicas: 1
+  selector:
+    matchLabels:
+      app: airbyte-db
+  template:
+    metadata:
+      labels:
+        app: airbyte-db
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:13-alpine
+        ports:
+        - containerPort: 5432
+          name: postgres
+        env:
+        - name: POSTGRES_USER
+          value: "docker"
+        - name: POSTGRES_PASSWORD
+          value: "docker"
+        - name: POSTGRES_DB
+          value: "airbyte"
+        - name: PGDATA
+          value: "/var/lib/postgresql/data/pgdata"
+        volumeMounts:
+        - name: postgres-data
+          mountPath: /var/lib/postgresql/data
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "200m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+  volumeClaimTemplates:
+  - metadata:
+      name: postgres-data
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      resources:
+        requests:
+          storage: 10Gi
+      storageClassName: yc-network-hdd
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: airbyte-db-service
+  namespace: rtb-exchange
+spec:
+  type: ClusterIP
+  ports:
+  - port: 5432
+    targetPort: 5432
+    protocol: TCP
+  selector:
+    app: airbyte-db
+  clusterIP: None
+
+---
+# Airbyte Temporal
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: airbyte-temporal
+  namespace: rtb-exchange
+  labels:
+    app: airbyte-temporal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: airbyte-temporal
+  template:
+    metadata:
+      labels:
+        app: airbyte-temporal
+    spec:
+      containers:
+      - name: temporal
+        image: temporalio/auto-setup:1.20.0
+        ports:
+        - containerPort: 7233
+          name: grpc
+        env:
+        - name: DB
+          value: "postgresql"
+        - name: DB_PORT
+          value: "5432"
+        - name: POSTGRES_USER
+          value: "docker"
+        - name: POSTGRES_PWD
+          value: "docker"
+        - name: POSTGRES_SEEDS
+          value: "airbyte-db-service"
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "300m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: airbyte-temporal-service
+  namespace: rtb-exchange
+spec:
+  type: ClusterIP
+  ports:
+  - port: 7233
+    targetPort: 7233
+    protocol: TCP
+  selector:
+    app: airbyte-temporal
+
+---
+# Airbyte Server
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: airbyte-server
+  namespace: rtb-exchange
+  labels:
+    app: airbyte-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: airbyte-server
+  template:
+    metadata:
+      labels:
+        app: airbyte-server
+    spec:
+      containers:
+      - name: server
+        image: airbyte/server:0.50.33
+        ports:
+        - containerPort: 8001
+          name: http
+        env:
+        - name: DATABASE_USER
+          value: "docker"
+        - name: DATABASE_PASSWORD
+          value: "docker"
+        - name: DATABASE_HOST
+          value: "airbyte-db-service"
+        - name: DATABASE_PORT
+          value: "5432"
+        - name: DATABASE_DB
+          value: "airbyte"
+        - name: WORKSPACE_ROOT
+          value: "/tmp/workspace"
+        - name: CONFIG_ROOT
+          value: "/data"
+        - name: TRACKING_STRATEGY
+          value: "logging"
+        - name: AIRBYTE_VERSION
+          value: "0.50.33"
+        - name: AIRBYTE_ROLE
+          value: ""
+        - name: TEMPORAL_HOST
+          value: "airbyte-temporal-service:7233"
+        - name: DATABASE_URL
+          value: "jdbc:postgresql://airbyte-db-service:5432/airbyte"
+        volumeMounts:
+        - name: workspace
+          mountPath: /tmp/workspace
+        - name: data
+          mountPath: /data
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "300m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+      volumes:
+      - name: workspace
+        emptyDir: {}
+      - name: data
+        persistentVolumeClaim:
+          claimName: airbyte-data-pvc
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: airbyte-server-service
+  namespace: rtb-exchange
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8001
+    targetPort: 8001
+    protocol: TCP
+  selector:
+    app: airbyte-server
+
+---
+# Airbyte Worker
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: airbyte-worker
+  namespace: rtb-exchange
+  labels:
+    app: airbyte-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: airbyte-worker
+  template:
+    metadata:
+      labels:
+        app: airbyte-worker
+    spec:
+      containers:
+      - name: worker
+        image: airbyte/worker:0.50.33
+        env:
+        - name: DATABASE_USER
+          value: "docker"
+        - name: DATABASE_PASSWORD
+          value: "docker"
+        - name: DATABASE_HOST
+          value: "airbyte-db-service"
+        - name: DATABASE_PORT
+          value: "5432"
+        - name: DATABASE_DB
+          value: "airbyte"
+        - name: WORKSPACE_ROOT
+          value: "/tmp/workspace"
+        - name: CONFIG_ROOT
+          value: "/data"
+        - name: AIRBYTE_VERSION
+          value: "0.50.33"
+        - name: TEMPORAL_HOST
+          value: "airbyte-temporal-service:7233"
+        - name: TRACKING_STRATEGY
+          value: "logging"
+        - name: LOCAL_ROOT
+          value: "/tmp/airbyte_local"
+        - name: WEBAPP_URL
+          value: "http://airbyte-server-service:8001/"
+        volumeMounts:
+        - name: workspace
+          mountPath: /tmp/workspace
+        - name: data
+          mountPath: /data
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "300m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+      volumes:
+      - name: workspace
+        emptyDir: {}
+      - name: data
+        persistentVolumeClaim:
+          claimName: airbyte-data-pvc
+
+---
+# Airbyte Webapp
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: airbyte-webapp
+  namespace: rtb-exchange
+  labels:
+    app: airbyte-webapp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: airbyte-webapp
+  template:
+    metadata:
+      labels:
+        app: airbyte-webapp
+    spec:
+      containers:
+      - name: webapp
+        image: airbyte/webapp:0.50.33
+        ports:
+        - containerPort: 80
+          name: http
+        env:
+        - name: AIRBYTE_ROLE
+          value: ""
+        - name: AIRBYTE_VERSION
+          value: "0.50.33"
+        - name: API_URL
+          value: "/api/v1/"
+        - name: TRACKING_STRATEGY
+          value: "logging"
+        - name: INTERNAL_API_HOST
+          value: "airbyte-server-service:8001"
+        - name: CONNECTOR_BUILDER_API_HOST
+          value: "airbyte-server-service:8001"
+        - name: KEYCLOAK_INTERNAL_HOST
+          value: "localhost"
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "200m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: airbyte-webapp-service
+  namespace: rtb-exchange
+spec:
+  type: ClusterIP
+  ports:
+  - port: 80
+    targetPort: 80
+    protocol: TCP
+  selector:
+    app: airbyte-webapp
+
+---
+# Airbyte Data PVC
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: airbyte-data-pvc
+  namespace: rtb-exchange
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+  storageClassName: yc-network-hdd

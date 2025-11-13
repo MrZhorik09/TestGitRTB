@@ -1,46 +1,60 @@
 server:
-  addr: ":8080"
-  request_timeout_ms: 80
-  log_bids: false
-  allow_currencies: ["USD","RUB"]   # EUR будет отброшен
-  base_currency: "USD"
-  fx_rates: { "USD": 1.0, "RUB": 0.011 }
-  public_base_url: "https://mediator.example.com"
-
-dsp_filters:
-  os: ["Android","iOS"]  # пустой список => разрешить все
-
-redis:
-  addr: "127.0.0.1:6379"
-  db: 0
-  password: ""
-  ttl_sec:
-    rate_window: 60
-    imp_ttl: 86400
-    clk_ttl: 86400
+  port: 8080
+  read_timeout: 5s
+  write_timeout: 10s
 
 clickhouse:
-  addr: "tcp://127.0.0.1:9000"
-  user: "default"
+  host: rtb-clickhouse-service
+  port: 9000
+  user: admin
+  password: "12345678"
+  database: rtb
+
+redis:
+  host: rtb-redis-service
+  port: 6379
   password: ""
-  database: "rtb"
-
-antifraud:
-  ip_rate_per_minute: 0
-  block_bot_ua: false
-  block_anonymous_ip: false
-
-data:
-  geoip_db: "/opt/data/GeoLite2-Country.mmdb"
-  anonymous_ip_db: "/opt/data/GeoIP2-Anonymous-IP.mmdb"
+  db: 0
+  pool_size: 100
+  max_retries: 3
 
 dsp:
-  - name: "dspA"
-    endpoint: "http://127.0.0.1:18081/bid"
-    timeout_ms: 40
-  - name: "dspB"
-    endpoint: "http://127.0.0.1:18082/bid"
-    timeout_ms: 40
-  - name: "dspC"
-    endpoint: "http://127.0.0.1:18083/bid"
-    timeout_ms: 40
+  max_concurrent: 50
+  timeout: 100ms
+  default_qps: 1000
+
+ssp:
+  default_timeout: 200ms
+
+antifraud:
+  enabled: true
+  max_requests_per_ip: 1000
+  time_window: 60s
+
+logging:
+  level: info
+  format: json
+
+# ============================================================
+# Интеграция с платежной системой Robokassa (НОВАЯ ВЕРСИЯ)
+# ============================================================
+# ВАЖНО: Для работы платежного модуля нужно:
+# 1. Зарегистрироваться на https://robokassa.com
+# 2. Получить логин магазина и пароли в личном кабинете
+# 3. Настроить Result URL, Success URL, Fail URL в настройках магазина
+# 4. Для тестирования установить is_test: true
+# ============================================================
+robokassa:
+  enabled: true                           # включить интеграцию с Robokassa
+  merchant_login: "demo_merchant"         # ЗАМЕНИТЕ: логин магазина в Robokassa
+  password1: "demo_password1"             # ЗАМЕНИТЕ: пароль #1 для подписи инициации
+  password2: "demo_password2"             # ЗАМЕНИТЕ: пароль #2 для подписи ResultURL
+  signature_alg: "SHA256"                 # Алгоритм подписи: SHA256 (рекомендуется) или MD5
+  is_test: true                           # тестовый режим (true для тестирования, false для продакшена)
+  currency: "RUB"                         # валюта магазина
+
+  # ВАЖНО: Эти URL должны быть доступны из интернета для Robokassa
+  # Если используете локальный сервер, используйте ngrok или аналог
+  result_url: "https://your-domain.com/api/payments/robokassa/result"   # URL для callback от Robokassa (S2S)
+  success_url: "https://your-domain.com/pay/success"                    # URL для успешной оплаты (редирект пользователя)
+  fail_url: "https://your-domain.com/pay/fail"                          # URL для неудачной оплаты (редирект пользователя)

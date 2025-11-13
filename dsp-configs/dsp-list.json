@@ -1,0 +1,134 @@
+[
+  {
+    "id": "dsp-google-adx",
+    "name": "Google AdX",
+    "endpoint": "https://google-adx.example.com/bid",
+    "timeout_ms": 300,
+    "status": "active",
+    "priority": 1,
+    "qps": 10000,
+    "tags": ["premium", "tier1", "global"],
+    "description": "Google Ad Exchange - Premium demand partner"
+  },
+  {
+    "id": "dsp-appnexus",
+    "name": "AppNexus (Xandr)",
+    "endpoint": "https://appnexus.example.com/bid",
+    "timeout_ms": 250,
+    "status": "active",
+    "priority": 2,
+    "qps": 8000,
+    "tags": ["premium", "tier1"],
+    "description": "AppNexus/Xandr DSP Platform"
+  },
+  {
+    "id": "dsp-criteo",
+    "name": "Criteo",
+    "endpoint": "https://criteo.example.com/bid",
+    "timeout_ms": 200,
+    "status": "active",
+    "priority": 3,
+    "qps": 6000,
+    "tags": ["tier1", "retargeting"],
+    "description": "Criteo Retargeting Platform"
+  },
+  {
+    "id": "dsp-amazon",
+    "name": "Amazon DSP",
+    "endpoint": "https://amazon-dsp.example.com/bid",
+    "timeout_ms": 300,
+    "status": "active",
+    "priority": 4,
+    "qps": 7000,
+    "tags": ["premium", "tier1", "ecommerce"],
+    "description": "Amazon Advertising DSP"
+  },
+  {
+    "id": "dsp-the-trade-desk",
+    "name": "The Trade Desk",
+    "endpoint": "https://thetradedesk.example.com/bid",
+    "timeout_ms": 250,
+    "status": "active",
+    "priority": 5,
+    "qps": 5000,
+    "tags": ["tier1", "programmatic"],
+    "description": "The Trade Desk Platform"
+  },
+  {
+    "id": "dsp-mediamath",
+    "name": "MediaMath",
+    "endpoint": "https://mediamath.example.com/bid",
+    "timeout_ms": 200,
+    "status": "active",
+    "priority": 6,
+    "qps": 4000,
+    "tags": ["tier2"],
+    "description": "MediaMath T1 Platform"
+  },
+  {
+    "id": "dsp-adobe",
+    "name": "Adobe Advertising Cloud",
+    "endpoint": "https://adobe-ad.example.com/bid",
+    "timeout_ms": 250,
+    "status": "active",
+    "priority": 7,
+    "qps": 3000,
+    "tags": ["tier2", "enterprise"],
+    "description": "Adobe Advertising Cloud DSP"
+  },
+  {
+    "id": "dsp-verizon",
+    "name": "Verizon Media DSP",
+    "endpoint": "https://verizon-media.example.com/bid",
+    "timeout_ms": 200,
+    "status": "active",
+    "priority": 8,
+    "qps": 3500,
+    "tags": ["tier2"],
+    "description": "Verizon Media Native DSP"
+  },
+  {
+    "id": "dsp-taboola",
+    "name": "Taboola",
+    "endpoint": "https://taboola.example.com/bid",
+    "timeout_ms": 150,
+    "status": "active",
+    "priority": 9,
+    "qps": 2000,
+    "tags": ["tier2", "native"],
+    "description": "Taboola Native Advertising"
+  },
+  {
+    "id": "dsp-outbrain",
+    "name": "Outbrain",
+    "endpoint": "https://outbrain.example.com/bid",
+    "timeout_ms": 150,
+    "status": "active",
+    "priority": 10,
+    "qps": 2000,
+    "tags": ["tier2", "native"],
+    "description": "Outbrain Content Discovery"
+  },
+  {
+    "id": "dsp-test-1",
+    "name": "Test DSP 1",
+    "endpoint": "http://localhost:18081/bid",
+    "timeout_ms": 100,
+    "status": "active",
+    "priority": 100,
+    "qps": 100,
+    "tags": ["test", "local"],
+    "description": "Local test DSP for development"
+  },
+  {
+    "id": "dsp-test-2",
+    "name": "Test DSP 2",
+    "endpoint": "http://localhost:18082/bid",
+    "timeout_ms": 100,
+    "status": "active",
+    "priority": 101,
+    "qps": 100,
+    "tags": ["test", "local"],
+    "description": "Local test DSP for development"
+  }
+]

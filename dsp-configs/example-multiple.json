@@ -1,0 +1,26 @@
+{
+  "dsps": [
+    {
+      "id": "dsp-display-001",
+      "name": "Display Network Alpha",
+      "endpoint": "https://display.example.com/bid",
+      "timeout_ms": 100,
+      "status": "active",
+      "priority": 90,
+      "qps": 3000,
+      "tags": ["display", "banner", "premium"],
+      "description": "Large display advertising network"
+    },
+    {
+      "id": "dsp-retargeting-001",
+      "name": "Retargeting Platform Beta",
+      "endpoint": "https://retargeting.example.com/bid",
+      "timeout_ms": 110,
+      "status": "active",
+      "priority": 85,
+      "qps": 2500,
+      "tags": ["retargeting", "performance"],
+      "description": "Performance-based retargeting platform"
+    }
+  ]
+}
