@@ -49,8 +49,5 @@ temp/
 dist/
 build/
 
-# Third-party dependencies
-airbyte/
-
 # Claude settings
 .claude/
